@@ -97,6 +97,16 @@ test('scales parenthesized and slash equivalents without keeping redundant metri
   assert.equal(scale('2 (15 oz) cans tomatoes', 2).ingredient, '(15 oz) cans tomatoes');
 });
 
+test('keeps a first unmeasured ingredient and recognizes titles before recipe metadata', () => {
+  const recipe = parseRecipe('Serves 4\nGarlic\n1 cup flour\nPepper');
+  assert.equal(recipe.title, '');
+  assert.equal(recipe.servings, 4);
+  assert.deepEqual(recipe.rows.map(({ text }) => text), ['Garlic', '1 cup flour', 'Pepper']);
+  assert.equal(parseRecipe('Fresh garlic\n1 cup flour').rows[0].text, 'Fresh garlic');
+  assert.equal(parseRecipe('Lemon pancakes\nServes 4\nIngredients\n1 cup flour').title, 'Lemon pancakes');
+  assert.equal(parseRecipe('# Chili\n2 cups beans').title, 'Chili');
+});
+
 test('scales mixed fractions, fraction glyphs, and bare counts', () => {
   assert.equal(scale('• 1 1/2 cups flour', 2).measure, '3 cups');
   assert.equal(scale('1½ cups flour', 0.5).measure, '¾ cup');

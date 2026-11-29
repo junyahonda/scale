@@ -113,6 +113,10 @@ function parseMeasure(text) {
   return amount;
 }
 
+function headingText(line) {
+  return line.replace(/^#{1,6}\s+/, '').replace(/^\*\*(.*?)\*\*$/, '$1');
+}
+
 export function parseRecipe(text) {
   let servings = null;
   let title = '';
@@ -120,14 +124,13 @@ export function parseRecipe(text) {
   let hasContent = false;
   const rows = [];
 
-  for (const original of text.split(/\r?\n/)) {
-    const line = original.trim();
-    if (!line) continue;
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  for (const [index, line] of lines.entries()) {
     if (inInstructions && line.startsWith('> ')) {
       rows.push({ text: line.slice(2), ingredient: null, section: 'instructions' });
       continue;
     }
-    const heading = line.replace(/^#{1,6}\s+/, '').replace(/^\*\*(.*?)\*\*$/, '$1');
+    const heading = headingText(line);
     if (servingPattern.test(heading)) {
       servings ??= Number(heading.match(/\d+/)?.[0]) || null;
       continue;
@@ -140,10 +143,14 @@ export function parseRecipe(text) {
     if (instructionsHeading.test(heading)) inInstructions = true;
     const ingredient = inInstructions ? null : parseIngredient(line);
 
-    if (!ingredient && !hasContent && !inInstructions && !title &&
-        (/^#\s+/.test(line) || (!line.endsWith(':') && !bulletPattern.test(line) && !/\d|\b(?:to taste|as needed)\b/i.test(line)))) {
-      title = heading;
-      continue;
+    if (!ingredient && !hasContent && !inInstructions && !title) {
+      const next = headingText(lines[index + 1] ?? '');
+      const inferredTitle = (servingPattern.test(next) || ingredientsHeading.test(next)) &&
+        /\S+\s+\S+/.test(line) && !line.endsWith(':') && !bulletPattern.test(line) && !/\d|\b(?:to taste|as needed)\b/i.test(line);
+      if (/^#\s+/.test(line) || inferredTitle) {
+        title = heading;
+        continue;
+      }
     }
     hasContent = true;
     rows.push({ text: line, ingredient, section: inInstructions ? 'instructions' : 'ingredients' });
