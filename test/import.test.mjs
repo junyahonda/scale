@@ -78,6 +78,16 @@ test('keeps structured ingredient and instruction lines out of text metadata heu
   ]);
 });
 
+test('strips existing ingredient markers before emitting a single list marker', () => {
+  const html = `<script type="application/ld+json">{
+    "@type":"Recipe","recipeIngredient":["• 1 cup flour","* •½ tsp fine salt","- 2 eggs"]
+  }</script>`;
+  const source = extractRecipe(html);
+  assert.match(source, /\n- 1 cup flour\n- ½ tsp fine salt\n- 2 eggs$/);
+  assert.deepEqual(parseRecipe(source).rows.map(({ ingredient }) => scaleIngredient(ingredient, 2).measure),
+    ['2 cups', '1 tsp', '4']);
+});
+
 test('detects a public HTTP(S) recipe link without credentials or fragments', () => {
   assert.equal(recipeUrl(' https://recipes.example/pie#instructions '), 'https://recipes.example/pie');
   for (const url of ['javascript:alert(1)', 'https://me:pass@recipes.example/pie', 'http://127.0.0.1/', 'http://foo.localhost/', 'https://recipes.example/pie extra']) {

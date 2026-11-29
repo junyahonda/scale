@@ -41,7 +41,9 @@ function identifiers(node) {
 }
 
 function ingredientLines(value) {
-  return [value].flat().flatMap((line) => text(line).split('\n').map((item) => item.trim())).filter(Boolean);
+  return [value].flat().flatMap((line) => text(line).split('\n').map((item) =>
+    item.trim().replace(/^(?:[-–—*]\s+|[•▪◦]\s*|\[\s?\]\s+)+/, ''),
+  )).filter(Boolean);
 }
 
 function servingCount(value) {
