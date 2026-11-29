@@ -1,0 +1,176 @@
+const glyphs = {
+  '¼': '1/4', '½': '1/2', '¾': '3/4', '⅐': '1/7', '⅑': '1/9', '⅒': '1/10',
+  '⅓': '1/3', '⅔': '2/3', '⅕': '1/5', '⅖': '2/5', '⅗': '3/5', '⅘': '4/5',
+  '⅙': '1/6', '⅚': '5/6', '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8',
+};
+
+const number = String.raw`(?:\d+[\s-]+\d+\s*\/\s*\d+|\d*\s*[${Object.keys(glyphs).join('')}]|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?|[.,]\d+)`;
+const units = {
+  cup: ['cups?', 'c\\.?'],
+  tbsp: ['tablespoons?', 'tbsps?\\.?', 'tbs?\\.?'],
+  tsp: ['teaspoons?', 'tsps?\\.?'],
+  'fl oz': ['fluid ounces?', 'fl\\.?\\s*oz\\.?'],
+  oz: ['ounces?', 'oz\\.?'],
+  lb: ['pounds?', 'lbs?\\.?'],
+  kg: ['kilograms?', 'kg'],
+  g: ['grammes?', 'grams?', 'g'],
+  mg: ['milligrams?', 'mg'],
+  ml: ['millilit(?:er|re)s?', 'ml'],
+  cl: ['centilit(?:er|re)s?', 'cl'],
+  l: ['lit(?:er|re)s?', 'l'],
+  pint: ['pints?', 'pts?\\.?'],
+  quart: ['quarts?', 'qts?\\.?'],
+  gallon: ['gallons?', 'gal\\.?'],
+};
+const unitPatterns = Object.entries(units).map(([unit, aliases]) => [
+  unit, new RegExp(`^(?:${aliases.join('|')})(?=$|[\\s,;.(+])`, 'i'),
+]);
+const amountPattern = new RegExp(
+  String.raw`^(?<first>${number})(?:\s*(?:[-–—]|\bto\b)\s*(?<last>${number}))?(?=$|[^\d/.,]|[.,](?!\d))`, 'i',
+);
+const servingPattern = /^(?:(?:serves?|servings?|yield|makes?)\b\s*:?\s*(?:about\s+)?\d|\d+(?:\s*[-–]\s*\d+)?\s+(?:servings?|portions?)\b)/i;
+const bulletPattern = /^(?:[-–—*•▪◦]\s+|\[\s?\]\s+)/;
+const instructionsHeading = /^(?:directions?|instructions?|method|preparation|steps?|notes?|nutrition(?: facts| information)?|equipment)\s*:?$/i;
+const ingredientsHeading = /^ingredients?\s*:?$/i;
+
+function readNumber(text) {
+  const normalized = text.trim().replace(/[¼-¾⅐-⅞]/g, (glyph) => ` ${glyphs[glyph] ?? glyph}`);
+  const fraction = normalized.match(/^(?:(\d+)[\s-]+)?\s*(\d+)\s*\/\s*(\d+)$/);
+  if (fraction) return Number(fraction[1] || 0) + Number(fraction[2]) / Number(fraction[3]);
+  return Number(normalized.replace(',', '.'));
+}
+
+function parseAmount(text) {
+  const match = text.match(amountPattern);
+  if (!match) return null;
+  const first = readNumber(match.groups.first);
+  const last = match.groups.last == null ? null : readNumber(match.groups.last);
+  if (!Number.isFinite(first) || (last !== null && !Number.isFinite(last))) return null;
+
+  let remainder = text.slice(match[0].length).trimStart();
+  const unitMatch = unitPatterns.map(([unit, pattern]) => [unit, remainder.match(pattern)])
+    .find(([, found]) => found);
+  let unit = null;
+  let unitText = '';
+  if (unitMatch) {
+    unit = unitMatch[0];
+    unitText = unitMatch[1][0];
+    remainder = remainder.slice(unitText.length).trimStart();
+  }
+  return { first, last, unit, unitText, remainder };
+}
+
+export function parseIngredient(line) {
+  const trimmed = line.trim().replace(bulletPattern, '');
+  const qualifier = trimmed.match(/^(?:(?:about|approx\.?|approximately|scant|heaping|heaped|level)\s+)/i)?.[0] ?? '';
+  let amount = parseAmount(trimmed.slice(qualifier.length));
+  if (!amount || !amount.remainder || /^[.,;:)\d/]/.test(amount.remainder)) return null;
+  const amounts = [amount];
+
+  while (amount.unit) {
+    const join = amount.remainder.match(/^(?:\+|plus\b|and\b)\s*/i);
+    if (!join) break;
+    const next = parseAmount(amount.remainder.slice(join[0].length));
+    if (!next?.unit || !next.remainder) break;
+    next.join = join[0].trim();
+    amounts.push(next);
+    amount = next;
+  }
+
+  return { qualifier, amounts, ingredient: amount.remainder };
+}
+
+export function parseRecipe(text) {
+  let servings = null;
+  let title = '';
+  let inInstructions = false;
+  let hasContent = false;
+  const rows = [];
+
+  for (const original of text.split(/\r?\n/)) {
+    const line = original.trim();
+    if (!line) continue;
+    const heading = line.replace(/^#{1,6}\s+/, '').replace(/^\*\*(.*?)\*\*$/, '$1');
+    if (servingPattern.test(heading)) {
+      servings ??= Number(heading.match(/\d+/)?.[0]) || null;
+      continue;
+    }
+    if (ingredientsHeading.test(heading)) {
+      inInstructions = false;
+      hasContent = true;
+      continue;
+    }
+    if (instructionsHeading.test(heading)) inInstructions = true;
+    const ingredient = inInstructions ? null : parseIngredient(line);
+
+    if (!ingredient && !hasContent && !inInstructions && !title &&
+        !line.endsWith(':') && !bulletPattern.test(line) && !/\d|\b(?:to taste|as needed)\b/i.test(line)) {
+      title = heading;
+      continue;
+    }
+    hasContent = true;
+    rows.push({ text: line, ingredient, section: inInstructions ? 'instructions' : 'ingredients' });
+  }
+  return { title, servings, rows };
+}
+
+const mlPerUnit = { cup: 236.588, tbsp: 14.7868, tsp: 4.92892 };
+const gramsPerCup = [
+  [/\b(?:all[- ]purpose |plain )?flour\b/i, 120],
+  [/\b(?:brown sugar|light brown sugar|dark brown sugar)\b/i, 213],
+  [/\b(?:powdered sugar|icing sugar|confectioners'? sugar)\b/i, 113],
+  [/\b(?:granulated |white |caster )?sugar\b/i, 200],
+  [/\b(?:peanut butter|almond butter|nut butter)\b/i, 256],
+  [/\bbutter\b/i, 227],
+  [/\b(?:cooked rice|rice flour)\b/i, null],
+  [/\brice\b/i, 185],
+  [/\b(?:milk powder|powdered milk|condensed milk|coconut milk)\b/i, null],
+  [/\bmilk\b/i, 245],
+  [/\bwater\b/i, 237],
+  [/\boil\b/i, 216],
+  [/\b(?:kosher|flake|flaky|coarse) (?:sea )?salt\b/i, null],
+  [/\bsalt\b/i, 288],
+  [/\bhoney\b/i, 340],
+];
+const fractions = [
+  [1 / 8, '⅛'], [1 / 4, '¼'], [1 / 3, '⅓'], [3 / 8, '⅜'], [1 / 2, '½'],
+  [5 / 8, '⅝'], [2 / 3, '⅔'], [3 / 4, '¾'], [7 / 8, '⅞'],
+];
+const decimal = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4, useGrouping: false });
+const spelledUnits = /^(cups?|tablespoons?|teaspoons?|(?:fluid )?ounces?|pounds?|(?:kilo|milli)?gram(?:me)?s?|(?:milli|centi)?lit(?:er|re)s?|pints?|quarts?|gallons?)$/i;
+
+function formatUnit(label, singular) {
+  if (!spelledUnits.test(label)) return label;
+  const stem = label.replace(/s$/i, '');
+  return singular ? stem : `${stem}${label === label.toUpperCase() ? 'S' : 's'}`;
+}
+
+function formatNumber(value, metric) {
+  if (!metric) {
+    const whole = Math.floor(value);
+    if (Math.abs(value - Math.round(value)) < 1e-9) return String(Math.round(value));
+    const fraction = fractions.find(([part]) => Math.abs(value - whole - part) < 1e-9);
+    if (fraction) return `${whole || ''}${whole ? ' ' : ''}${fraction[1]}`;
+    return decimal.format(value);
+  }
+  const rounded = value >= 10 ? Math.round(value) : value >= 1 ? Math.round(value * 10) / 10 : value;
+  return decimal.format(rounded);
+}
+
+export function scaleIngredient(parsed, factor, mode = 'original') {
+  const density = mode === 'grams' ? gramsPerCup.find(([pattern]) => pattern.test(parsed.ingredient))?.[1] : null;
+  let converted = false;
+  let fallback = false;
+  const measure = parsed.amounts.map(({ first, last, unit, unitText, join }) => {
+    const metric = mode !== 'original' && Object.hasOwn(mlPerUnit, unit);
+    const toGrams = metric && density != null;
+    converted ||= metric;
+    fallback ||= metric && mode === 'grams' && !toGrams;
+    const multiplier = metric ? mlPerUnit[unit] * (toGrams ? density / mlPerUnit.cup : 1) : 1;
+    const start = formatNumber(first * factor * multiplier, metric);
+    const end = last == null ? '' : `–${formatNumber(last * factor * multiplier, metric)}`;
+    const label = metric ? (toGrams ? 'g' : 'ml') : formatUnit(unitText, (last ?? first) * factor <= 1);
+    return `${join ? ` ${join} ` : ''}${start}${end}${label ? ` ${label}` : ''}`;
+  }).join('');
+  return { measure: `${parsed.qualifier}${measure}`, ingredient: parsed.ingredient, converted, fallback };
+}
