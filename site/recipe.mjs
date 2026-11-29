@@ -176,11 +176,9 @@ function densityFor(ingredient) {
   let leading;
   while ((leading = rest.match(/^\(([^()]*)\)\s*/))) {
     const qualifier = leading[1].trim();
-    const amount = qualifier.match(amountPattern);
-    const afterAmount = amount ? qualifier.slice(amount[0].length) : null;
-    const isEquivalent = afterAmount === '' || (afterAmount && (/^\s/.test(afterAmount) || readUnit(afterAmount).unit));
+    const isEquivalent = /\p{N}/u.test(qualifier) || qualifier.split(/\s+/).some((word) => readUnit(word).unit);
     if (!isEquivalent) qualifiers.push(qualifier);
-    rest = rest.slice(leading[0].length);
+    rest = rest.slice(leading[0].length).replace(/^of\s+/, '');
   }
   const base = rest.replace(/\([^()]*\)/g, ' ')
     .split(/[,;(]|\b(?:plus|for|or|divided|to\s+taste)\b/, 1)[0];

@@ -69,6 +69,14 @@ test('keeps leading descriptions but ignores trailing gram-conversion notes', ()
   assert.equal(scale('1 tsp fine salt to taste', 1, 'grams').measure, '6 g');
 });
 
+test('drops leading equivalents before matching grams, including those followed by of', () => {
+  for (const ingredient of ['(240 ml) of milk', '(about 240 ml) milk', '(ml) milk', '(½ pint) of (whole) milk']) {
+    assert.deepEqual(scale('1 cup ' + ingredient, 1, 'grams'), {
+      measure: '245 g', ingredient, converted: true, fallback: false,
+    });
+  }
+});
+
 test('scales mixed fractions, fraction glyphs, and bare counts', () => {
   assert.equal(scale('• 1 1/2 cups flour', 2).measure, '3 cups');
   assert.equal(scale('1½ cups flour', 0.5).measure, '¾ cup');
