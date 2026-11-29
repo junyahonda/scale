@@ -6,6 +6,13 @@ function scale(line, factor, mode) {
   return scaleIngredient(parseIngredient(line), factor, mode);
 }
 
+test('scales comma-grouped amounts without dropping decimal-comma support', () => {
+  assert.equal(scale('1,200 g potatoes', 2).measure, '2400 g');
+  assert.equal(scale('1,200.5 g potatoes', 2).measure, '2401 g');
+  assert.equal(scale('1,000,000 ml water', 0.5).measure, '500000 ml');
+  assert.equal(scale('0,500 kg potatoes', 2).measure, '1 kg');
+});
+
 test('scales mixed fractions, fraction glyphs, and bare counts', () => {
   assert.equal(scale('• 1 1/2 cups flour', 2).measure, '3 cups');
   assert.equal(scale('1½ cups flour', 0.5).measure, '¾ cup');

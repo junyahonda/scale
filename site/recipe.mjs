@@ -4,7 +4,9 @@ const glyphs = {
   '⅙': '1/6', '⅚': '5/6', '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8',
 };
 
-const number = String.raw`(?:\d+[\s-]+\d+\s*\/\s*\d+|\d*\s*[${Object.keys(glyphs).join('')}]|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?|[.,]\d+)`;
+const groupedInteger = String.raw`[1-9]\d{0,2}(?:,\d{3})+`;
+const groupedNumber = new RegExp(String.raw`^${groupedInteger}(?:\.\d+)?$`);
+const number = String.raw`(?:\d+[\s-]+\d+\s*\/\s*\d+|\d*\s*[${Object.keys(glyphs).join('')}]|\d+\s*\/\s*\d+|${groupedInteger}(?:\.\d+)?|\d+(?:[.,]\d+)?|[.,]\d+)`;
 const units = {
   cup: ['cups?', 'c\\.?'],
   tbsp: ['tablespoons?', 'tbsps?\\.?', 'tbs?\\.?'],
@@ -37,7 +39,7 @@ function readNumber(text) {
   const normalized = text.trim().replace(/[¼-¾⅐-⅞]/g, (glyph) => ` ${glyphs[glyph] ?? glyph}`);
   const fraction = normalized.match(/^(?:(\d+)[\s-]+)?\s*(\d+)\s*\/\s*(\d+)$/);
   if (fraction) return Number(fraction[1] || 0) + Number(fraction[2]) / Number(fraction[3]);
-  return Number(normalized.replace(',', '.'));
+  return Number(groupedNumber.test(normalized) ? normalized.replaceAll(',', '') : normalized.replace(',', '.'));
 }
 
 function parseAmount(text) {
