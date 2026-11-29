@@ -118,21 +118,18 @@ export function parseRecipe(text) {
 
 const mlPerUnit = { cup: 236.588, tbsp: 14.7868, tsp: 4.92892 };
 const gramsPerCup = [
-  [/\b(?:all[- ]purpose |plain )?flour\b/i, 120],
-  [/\b(?:brown sugar|light brown sugar|dark brown sugar)\b/i, 213],
-  [/\b(?:powdered sugar|icing sugar|confectioners'? sugar)\b/i, 113],
-  [/\b(?:granulated |white |caster )?sugar\b/i, 200],
-  [/\b(?:peanut butter|almond butter|nut butter)\b/i, 256],
-  [/\bbutter\b/i, 227],
-  [/\b(?:cooked rice|rice flour)\b/i, null],
-  [/\brice\b/i, 185],
-  [/\b(?:milk powder|powdered milk|condensed milk|coconut milk)\b/i, null],
-  [/\bmilk\b/i, 245],
-  [/\bwater\b/i, 237],
-  [/\boil\b/i, 216],
-  [/\b(?:kosher|flake|flaky|coarse) (?:sea )?salt\b/i, null],
-  [/\bsalt\b/i, 288],
-  [/\bhoney\b/i, 340],
+  [/^(?:(?:all[- ]purpose|plain) )?flour$/, 120],
+  [/^(?:(?:light|dark) )?brown sugar$/, 213],
+  [/^(?:powdered|icing|confectioners'?) sugar$/, 113],
+  [/^(?:(?:granulated|white|caster) )?sugar$/, 200],
+  [/^(?:peanut|almond|nut) butter$/, 256],
+  [/^(?:(?:melted|softened|salted|unsalted) )*butter$/, 227],
+  [/^(?:(?:raw|uncooked|dry|white|long[- ]grain) )*rice$/, 185],
+  [/^(?:(?:whole|skim|low[- ]fat|[12]%|full[- ]fat) )?milk$/, 245],
+  [/^(?:(?:hot|cold|warm|boiling|tap|filtered) )?water$/, 237],
+  [/^(?:(?:vegetable|canola|olive|extra[- ]virgin olive|neutral|sunflower|avocado) )?oil$/, 216],
+  [/^(?:fine )?(?:(?:table|sea) )?salt$/, 288],
+  [/^(?:(?:raw|runny) )?honey$/, 340],
 ];
 const fractions = [
   [1 / 8, '⅛'], [1 / 4, '¼'], [1 / 3, '⅓'], [3 / 8, '⅜'], [1 / 2, '½'],
@@ -160,7 +157,8 @@ function formatNumber(value, metric) {
 }
 
 export function scaleIngredient(parsed, factor, mode = 'original') {
-  const density = mode === 'grams' ? gramsPerCup.find(([pattern]) => pattern.test(parsed.ingredient))?.[1] : null;
+  const name = parsed.ingredient.split(/[,;(]/, 1)[0].trim().toLowerCase().replace(/\s+/g, ' ');
+  const density = mode === 'grams' ? gramsPerCup.find(([pattern]) => pattern.test(name))?.[1] : null;
   let converted = false;
   let fallback = false;
   const measure = parsed.amounts.map(({ first, last, unit, unitText, join }) => {
