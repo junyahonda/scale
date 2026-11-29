@@ -1,5 +1,5 @@
 import { parseRecipe, scaleIngredient } from './recipe.mjs';
-import { importRecipe, recipeUrl, sharedRecipeUrl } from './import.mjs';
+import { recipeUrl, sharedRecipeUrl } from './import.mjs';
 
 const sample = `Lemon pancakes
 Serves 4
@@ -114,10 +114,19 @@ async function loadRecipeLink(url) {
   fetchButton.disabled = true;
   showImportStatus('Looking for the recipe…');
   let source;
+  let worker;
   try {
-    source = await importRecipe(url, { allowProxy: state.allowProxy, signal: controller.signal });
+    worker = new Worker(new URL('./import-worker.mjs', import.meta.url), { type: 'module' });
+    source = await new Promise((resolve, reject) => {
+      controller.signal.addEventListener('abort', () => resolve(null), { once: true });
+      worker.onmessage = ({ data }) => resolve(data);
+      worker.onerror = reject;
+      worker.postMessage({ url, allowProxy: state.allowProxy });
+    });
   } catch {
     source = null;
+  } finally {
+    worker?.terminate();
   }
   if (pendingImport !== controller) return;
 

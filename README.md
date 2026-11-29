@@ -12,8 +12,9 @@ analytics or backend for recipes.
 
 Use **Import a link** or paste a public recipe link into the text box. Scale reads
 recipe details published as schema.org data. Review the link and tap **Import recipe**.
-Scale asks before replacing an existing recipe. Some sites block cross-origin requests
-or don't publish recipe data. If that happens, you can allow the optional AllOrigins
+Scale asks before replacing an existing recipe, then requests the page directly from
+the recipe site without loading its scripts or other page resources. Many sites block
+cross-origin requests or don't publish recipe data. You can allow the optional AllOrigins
 and CodeTabs proxies, or use **Paste text instead**. If you opt in to proxies, the
 public link (including its query string) is sent to a proxy when direct import fails.
 Do not import private or signed links. Saved recipes are not uploaded.

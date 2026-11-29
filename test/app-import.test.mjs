@@ -20,7 +20,9 @@ test('a shared link makes no request until submitted and cannot silently replace
   let stored = JSON.stringify({ source: 'Saved cake\n1 cup flour', original: 1, target: 1 });
   let accepted = false;
   let confirmations = 0;
+  let workerTerminated = false;
   const requests = [];
+  const workerScope = {};
   const globals = {
     document: {
       getElementById: element, querySelectorAll: () => [], querySelector: element,
@@ -31,6 +33,18 @@ test('a shared link makes no request until submitted and cannot silently replace
     localStorage: { getItem: () => stored, setItem(_key, value) { stored = value; } },
     matchMedia: () => ({ matches: false }),
     confirm: () => { confirmations++; return accepted; },
+    self: workerScope,
+    Worker: class {
+      constructor(script, options) {
+        assert.equal(script.href, new URL('../site/import-worker.mjs', import.meta.url).href);
+        assert.equal(options.type, 'module');
+      }
+      postMessage(data) {
+        workerScope.postMessage = (result) => this.onmessage({ data: result });
+        workerScope.onmessage({ data }).catch(this.onerror);
+      }
+      terminate() { workerTerminated = true; }
+    },
     fetch: async (target) => {
       requests.push(target);
       return new Response('<script type="application/ld+json">{"@type":"Recipe","name":"New pie","recipeIngredient":["2 eggs"]}</script>');
@@ -42,6 +56,7 @@ test('a shared link makes no request until submitted and cannot silently replace
     t.after(() => previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name));
   }
 
+  await import('../site/import-worker.mjs');
   await import('../site/app.mjs');
   assert.equal(element('import-form').hidden, false);
   assert.equal(element('recipe-link').value, link);
@@ -60,4 +75,5 @@ test('a shared link makes no request until submitted and cannot silently replace
   assert.equal(confirmations, 2);
   assert.deepEqual(requests, [link]);
   assert.match(JSON.parse(stored).source, /^# New pie/);
+  assert.equal(workerTerminated, true);
 });
