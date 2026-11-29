@@ -193,16 +193,21 @@ function formatUnit(label, singular) {
   return singular ? stem : `${stem}${label === label.toUpperCase() ? 'S' : 's'}`;
 }
 
-function formatNumber(value, metric) {
-  if (!metric) {
-    const whole = Math.floor(value);
-    if (Math.abs(value - Math.round(value)) < 1e-9) return String(Math.round(value));
-    const fraction = fractions.find(([part]) => Math.abs(value - whole - part) < 1e-9);
-    if (fraction) return `${whole || ''}${whole ? ' ' : ''}${fraction[1]}`;
-    return decimal.format(value);
+function roundMeasure(value, unit, scaled, converted) {
+  if (!value || (!scaled && !converted)) return value;
+  if (unit === 'g' || unit === 'ml') {
+    const step = scaled && unit === 'g' && value > 100 ? 5 : 1;
+    return Math.max(1, Math.round(value / step) * step);
   }
-  const rounded = value >= 10 ? Math.round(value) : value >= 1 ? Math.round(value * 10) / 10 : value;
-  return decimal.format(rounded);
+  return unit === null ? Math.max(0.5, Math.round(value * 2) / 2) : value;
+}
+
+function formatNumber(value) {
+  const whole = Math.floor(value);
+  if (Math.abs(value - Math.round(value)) < 1e-9) return String(Math.round(value));
+  const fraction = fractions.find(([part]) => Math.abs(value - whole - part) < 1e-9);
+  if (fraction) return `${whole || ''}${whole ? ' ' : ''}${fraction[1]}`;
+  return decimal.format(value);
 }
 
 function densityFor(ingredient) {
@@ -252,9 +257,10 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
     converted ||= metric;
     fallback ||= metric && mode === 'grams' && !toGrams;
     const multiplier = metric ? mlPerUnit[unit] * (toGrams ? density / mlPerUnit.cup : 1) : 1;
-    const number = formatNumber(value * factor * multiplier, metric);
-    const label = metric ? (toGrams ? 'g' : 'ml') : formatUnit(unitText, value * factor <= 1);
-    return { number, label, unit: metric ? label : unit };
+    const outputUnit = metric ? (toGrams ? 'g' : 'ml') : unit;
+    const rounded = roundMeasure(value * factor * multiplier, outputUnit, factor !== 1, metric);
+    const label = metric ? outputUnit : formatUnit(unitText, rounded <= 1);
+    return { number: formatNumber(rounded), label, unit: outputUnit };
   };
   const withUnit = ({ number, label }) => label ? `${number} ${label}` : number;
   const formatAmount = ({ first, last, unit, unitText, endUnit }, original = false) => {
