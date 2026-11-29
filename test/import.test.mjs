@@ -48,6 +48,23 @@ test('imports BBC-style instruction sections without turning steps into ingredie
   assert.equal(extractRecipe('<script type="application/ld+json">{"@type":"Article"}</script>'), null);
 });
 
+test('keeps structured ingredient and instruction lines out of text metadata heuristics', () => {
+  const html = `<script type="application/ld+json">{
+    "@type":"Recipe","recipeYield":3,"recipeIngredient":["1 serving protein powder"],
+    "recipeInstructions":[{"@type":"HowToSection","name":"Ingredients","itemListElement":[
+      {"@type":"HowToStep","text":"2 eggs come first."},{"@type":"HowToStep","text":"Serves 8 as a snack."}]}]
+  }</script>`;
+  const parsed = parseRecipe(extractRecipe(html));
+  assert.equal(parsed.servings, 3);
+  const ingredients = parsed.rows.filter(({ section }) => section === 'ingredients');
+  assert.equal(ingredients.length, 1);
+  assert.equal(ingredients[0].ingredient.ingredient, 'serving protein powder');
+  assert.equal(scaleIngredient(ingredients[0].ingredient, 2).measure, '2');
+  assert.deepEqual(parsed.rows.filter(({ section }) => section === 'instructions').map(({ text }) => text), [
+    'Directions', 'Ingredients:', '2 eggs come first.', 'Serves 8 as a snack.',
+  ]);
+});
+
 test('detects a public HTTP(S) recipe link without credentials or fragments', () => {
   assert.equal(recipeUrl(' https://recipes.example/pie#instructions '), 'https://recipes.example/pie');
   for (const url of ['javascript:alert(1)', 'https://me:pass@recipes.example/pie', 'http://127.0.0.1/', 'http://foo.localhost/', 'https://recipes.example/pie extra']) {

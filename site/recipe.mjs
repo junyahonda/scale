@@ -106,6 +106,10 @@ export function parseRecipe(text) {
   for (const original of text.split(/\r?\n/)) {
     const line = original.trim();
     if (!line) continue;
+    if (inInstructions && line.startsWith('> ')) {
+      rows.push({ text: line.slice(2), ingredient: null, section: 'instructions' });
+      continue;
+    }
     const heading = line.replace(/^#{1,6}\s+/, '').replace(/^\*\*(.*?)\*\*$/, '$1');
     if (servingPattern.test(heading)) {
       servings ??= Number(heading.match(/\d+/)?.[0]) || null;

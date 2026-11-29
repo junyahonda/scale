@@ -80,8 +80,8 @@ export function extractRecipe(html) {
         name ? '# ' + name : '',
         servings ? `Serves ${servings}` : '',
         'Ingredients',
-        ...ingredients,
-        ...(instructions.length ? ['\nDirections', ...instructions] : []),
+        ...ingredients.map((line) => '- ' + line),
+        ...(instructions.length ? ['\nDirections', ...instructions.map((line) => '> ' + line)] : []),
       ].filter(Boolean).join('\n');
     }
   }
