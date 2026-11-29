@@ -51,6 +51,24 @@ test('allows an of-prefix and parenthetical notes in known density names', () =>
   assert.equal(scale('1 cup of (sifted) rice flour', 1, 'grams').measure, '237 ml');
 });
 
+test('keeps leading descriptions but ignores trailing gram-conversion notes', () => {
+  for (const ingredient of ['(cooked) white rice', '(coarse kosher) salt', '(cooked, drained) rice']) {
+    const scaled = scale('1 cup ' + ingredient, 1, 'grams');
+    assert.equal(scaled.measure, '237 ml', ingredient);
+    assert.equal(scaled.fallback, true, ingredient);
+  }
+  for (const ingredient of [
+    'flour (sifted) plus more for dusting', 'flour for dusting', 'flour or cornstarch',
+    'flour divided', 'flour, sifted',
+  ]) {
+    assert.deepEqual(scale('1 cup ' + ingredient, 1, 'grams'), {
+      measure: '120 g', ingredient, converted: true, fallback: false,
+    });
+  }
+  assert.equal(scale('1 cup unsalted butter (2 sticks)', 1, 'grams').measure, '227 g');
+  assert.equal(scale('1 tsp fine salt to taste', 1, 'grams').measure, '6 g');
+});
+
 test('scales mixed fractions, fraction glyphs, and bare counts', () => {
   assert.equal(scale('• 1 1/2 cups flour', 2).measure, '3 cups');
   assert.equal(scale('1½ cups flour', 0.5).measure, '¾ cup');

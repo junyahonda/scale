@@ -170,15 +170,26 @@ function formatNumber(value, metric) {
   return decimal.format(rounded);
 }
 
+function densityFor(ingredient) {
+  let rest = ingredient.trim().toLowerCase().replace(/^of\s+/, '');
+  const qualifiers = [];
+  let leading;
+  while ((leading = rest.match(/^\(([^()]*)\)\s*/))) {
+    const qualifier = leading[1].trim();
+    const amount = qualifier.match(amountPattern);
+    const afterAmount = amount ? qualifier.slice(amount[0].length) : null;
+    const isEquivalent = afterAmount === '' || (afterAmount && (/^\s/.test(afterAmount) || readUnit(afterAmount).unit));
+    if (!isEquivalent) qualifiers.push(qualifier);
+    rest = rest.slice(leading[0].length);
+  }
+  const base = rest.replace(/\([^()]*\)/g, ' ')
+    .split(/[,;(]|\b(?:plus|for|or|divided|to\s+taste)\b/, 1)[0];
+  const name = [...qualifiers, base].join(' ').trim().replace(/\s+/g, ' ');
+  return gramsPerCup.find(([pattern]) => pattern.test(name))?.[1];
+}
+
 export function scaleIngredient(parsed, factor, mode = 'original') {
-  const name = parsed.ingredient
-    .replace(/\([^()]*\)/g, ' ')
-    .split(/[,;(]/, 1)[0]
-    .trim()
-    .toLowerCase()
-    .replace(/^of\s+/, '')
-    .replace(/\s+/g, ' ');
-  const density = mode === 'grams' ? gramsPerCup.find(([pattern]) => pattern.test(name))?.[1] : null;
+  const density = mode === 'grams' ? densityFor(parsed.ingredient) : null;
   let converted = false;
   let fallback = false;
   const formatBound = (value, unit, unitText) => {
