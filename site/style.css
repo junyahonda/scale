@@ -115,6 +115,24 @@ textarea::placeholder { color: var(--muted); }
 .primary { background: var(--green); color: var(--on-green); }
 .primary span { margin-left: 9px; }
 .text-button { background: none; color: var(--green); text-decoration: underline; text-underline-offset: 4px; }
+#show-import { padding-inline: 0; }
+#import-form { margin-top: 14px; }
+#import-form > label { font-size: .9rem; font-weight: 700; }
+#recipe-link {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin: 6px 0 3px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  color: var(--text);
+}
+.proxy-choice { display: flex; align-items: center; min-height: 44px; gap: 8px; }
+.proxy-choice input { flex: none; width: 19px; height: 19px; margin: 0; accent-color: var(--green); }
+#import-form .form-actions { margin-top: 12px; }
+#import-status { font-weight: 650; }
 .serving-panel { background: var(--green-soft); }
 .stepper {
   display: flex;

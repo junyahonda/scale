@@ -4,9 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f9f6ed">
+  <meta name="referrer" content="no-referrer">
   <meta name="description" content="Scale a recipe in seconds and keep it on your phone.">
   <title>Scale — Recipe scaler</title>
   <link rel="icon" href="./scale.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./app.mjs"></script>
 </head>
@@ -42,7 +44,22 @@
         <div class="form-actions">
           <button class="primary" type="submit">Use recipe <span aria-hidden="true">→</span></button>
           <button id="sample" class="text-button" type="button">Try a sample</button>
+          <button id="show-import" class="text-button" type="button">Import a link</button>
         </div>
+      </form>
+      <form id="import-form" hidden>
+        <label for="recipe-link">Public recipe link</label>
+        <input id="recipe-link" type="url" placeholder="https://…" autocomplete="url" required>
+        <label class="proxy-choice">
+          <input id="allow-proxy" type="checkbox">
+          <span>Allow public proxies if the site blocks direct import</span>
+        </label>
+        <p class="hint">With this on, the public link may be sent to AllOrigins or CodeTabs. Your saved recipes stay on this device.</p>
+        <div class="form-actions">
+          <button id="fetch-recipe" class="primary" type="submit">Import recipe <span aria-hidden="true">→</span></button>
+          <button id="paste-instead" class="text-button" type="button">Paste text instead</button>
+        </div>
+        <p id="import-status" class="hint" role="status" hidden></p>
       </form>
       <p id="saved-title" class="saved-title" hidden></p>
     </section>
@@ -94,7 +111,7 @@
 
     <footer>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
-      <span>No accounts. Recipes stay on this device.</span>
+      <span>No accounts. Saved recipes stay on this device.</span>
     </footer>
   </main>
 </body>

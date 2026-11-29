@@ -120,7 +120,7 @@ export function parseRecipe(text) {
     const ingredient = inInstructions ? null : parseIngredient(line);
 
     if (!ingredient && !hasContent && !inInstructions && !title &&
-        !line.endsWith(':') && !bulletPattern.test(line) && !/\d|\b(?:to taste|as needed)\b/i.test(line)) {
+        (/^#\s+/.test(line) || (!line.endsWith(':') && !bulletPattern.test(line) && !/\d|\b(?:to taste|as needed)\b/i.test(line)))) {
       title = heading;
       continue;
     }

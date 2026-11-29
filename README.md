@@ -5,7 +5,21 @@ Paste recipe text (one ingredient per line works best), check the original servi
 then use the stepper to scale quantities. Original measurements are available alongside
 US cup and spoon conversions to ml or approximate grams. Ingredients without a known
 density stay in ml, and instructions and unmeasured ingredients are kept as written.
-The app makes no API calls and saves the current recipe and preferences in local storage.
+Scale saves the current recipe and preferences in local storage. It has no accounts,
+analytics or backend for recipes.
+
+## Importing a link
+
+Use **Import a link** or paste a public recipe link into the text box. Scale reads
+recipe details published as schema.org data. Some sites block cross-origin requests
+or don't publish recipe data. If that happens, you can allow the optional AllOrigins
+and CodeTabs proxies, or use **Paste text instead**. If you opt in to proxies, the
+public link (including its query string) is sent to a proxy when direct import fails.
+Do not import private or signed links. Saved recipes are not uploaded.
+
+On Android Chrome, install **Scale** from the browser menu to send a public recipe
+link to it from the Android share sheet. Shared links use the same proxy preference
+and fallback as links pasted into Scale.
 
 ## Development
 
