@@ -97,6 +97,19 @@ test('scales parenthesized and slash equivalents without keeping redundant metri
   assert.equal(scale('2 (15 oz) cans tomatoes', 2).ingredient, '(15 oz) cans tomatoes');
 });
 
+test('prefers a supplied target-unit equivalent and keeps non-target equivalents when no conversion applies', () => {
+  assert.deepEqual(scale('1 oz flour (28 g)', 2, 'grams'), {
+    measure: '56 g', ingredient: 'flour', converted: false, fallback: false,
+  });
+  assert.deepEqual(scale('1 oz flour (28 g)', 2, 'ml'), {
+    measure: '2 oz', ingredient: 'flour (56 g)', converted: false, fallback: false,
+  });
+  assert.equal(scale('1 pint / 473 ml milk', 2, 'ml').measure, '946 ml');
+  assert.equal(scale('1 pint / 473 ml milk', 2, 'grams').measure, '2 pints / 946 ml');
+  assert.equal(scale('1 cup flour (140 g)', 2, 'grams').measure, '280 g');
+  assert.equal(scale('1 cup (about 240 ml) milk', 2, 'ml').measure, 'about 480 ml');
+});
+
 test('keeps a first unmeasured ingredient and recognizes titles before recipe metadata', () => {
   const recipe = parseRecipe('Serves 4\nGarlic\n1 cup flour\nPepper');
   assert.equal(recipe.title, '');

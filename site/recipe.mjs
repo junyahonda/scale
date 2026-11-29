@@ -35,6 +35,7 @@ const amountPattern = new RegExp(
 const servingPattern = /^(?:(?:serves?|servings?|yield|makes?)\b\s*:?\s*(?:about\s+)?\d|\d+(?:\s*[-–]\s*\d+)?\s+(?:servings?|portions?)\b)/i;
 const bulletPattern = /^(?:[-–—*•▪◦]\s+|\[\s?\]\s+)/;
 const qualifierPattern = /^(?:(?:about|approx\.?|approximately|scant|heaping|heaped|level)\s+)/i;
+const parentheticalPattern = /(\s*)\(([^()]*)\)/g;
 const instructionsHeading = /^(?:directions?|instructions?|method|preparation|steps?|notes?|nutrition(?: facts| information)?|equipment)\s*:?$/i;
 const ingredientsHeading = /^ingredients?\s*:?$/i;
 
@@ -214,7 +215,21 @@ function densityFor(ingredient) {
   return gramsPerCup.find(([pattern]) => pattern.test(name))?.[1];
 }
 
+function readEquivalent(content) {
+  const text = content.trim();
+  const qualifier = text.match(qualifierPattern)?.[0] ?? '';
+  const amount = parseAmount(text.slice(qualifier.length));
+  return amount?.unit && !amount.remainder ? { ...amount, qualifier } : null;
+}
+
 export function scaleIngredient(parsed, factor, mode = 'original') {
+  const target = mode === 'grams' ? 'g' : mode === 'ml' ? 'ml' : null;
+  const inTargetUnit = (amount) => target && amount?.unit === target && (!amount.endUnit || amount.endUnit.unit === target);
+  const converts = (amount) => target && (Object.hasOwn(mlPerUnit, amount.unit) || Object.hasOwn(mlPerUnit, amount.endUnit?.unit));
+  const primary = parsed.amounts[0];
+  const parenthetical = target && parsed.amounts.length === 1 && primary.unit && !inTargetUnit(primary.alternative)
+    ? Array.from(parsed.ingredient.matchAll(parentheticalPattern), ([, , content]) => readEquivalent(content)).find(inTargetUnit)
+    : null;
   const density = mode === 'grams' ? densityFor(parsed.ingredient) : null;
   let converted = false;
   let fallback = false;
@@ -237,16 +252,17 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
   };
   const measure = parsed.amounts.map((amount) => {
     const prefix = amount.join ? ` ${amount.join} ` : '';
-    const alternative = mode === 'original' && amount.alternative ? ' / ' + formatAmount(amount.alternative, true) : '';
+    const supplied = inTargetUnit(amount.alternative) ? amount.alternative : amount === primary ? parenthetical : null;
+    if (supplied) return prefix + (parsed.qualifier ? '' : supplied.qualifier ?? '') + formatAmount(supplied, true);
+    const alternative = amount.alternative && !converts(amount) ? ' / ' + formatAmount(amount.alternative, true) : '';
     return prefix + formatAmount(amount) + alternative;
   }).join('');
+  const hideEquivalents = parenthetical || parsed.amounts.some((amount) => converts(amount) || inTargetUnit(amount.alternative));
   const ingredient = parsed.amounts.some((amount) => amount.unit)
-    ? parsed.ingredient.replace(/(\s*)\(([^()]*)\)/g, (original, space, content) => {
-      const text = content.trim();
-      const qualifier = text.match(qualifierPattern)?.[0] ?? '';
-      const equivalent = parseAmount(text.slice(qualifier.length));
-      if (!equivalent?.unit || equivalent.remainder) return original;
-      return mode === 'original' ? `${space}(${qualifier}${formatAmount(equivalent, true)})` : '';
+    ? parsed.ingredient.replace(parentheticalPattern, (original, space, content) => {
+      const equivalent = readEquivalent(content);
+      if (!equivalent) return original;
+      return hideEquivalents ? '' : `${space}(${equivalent.qualifier}${formatAmount(equivalent, true)})`;
     }).trim()
     : parsed.ingredient;
   return { measure: `${parsed.qualifier}${measure}`, ingredient, converted, fallback };
