@@ -70,11 +70,31 @@ test('keeps leading descriptions but ignores trailing gram-conversion notes', ()
 });
 
 test('drops leading equivalents before matching grams, including those followed by of', () => {
-  for (const ingredient of ['(240 ml) of milk', '(about 240 ml) milk', '(ml) milk', '(½ pint) of (whole) milk']) {
-    assert.deepEqual(scale('1 cup ' + ingredient, 1, 'grams'), {
+  for (const [source, ingredient] of [
+    ['(240 ml) of milk', 'of milk'], ['(about 240 ml) milk', 'milk'],
+    ['(ml) milk', '(ml) milk'], ['(½ pint) of (whole) milk', 'of (whole) milk'],
+  ]) {
+    assert.deepEqual(scale('1 cup ' + source, 1, 'grams'), {
       measure: '245 g', ingredient, converted: true, fallback: false,
     });
   }
+});
+
+test('scales parenthesized and slash equivalents without keeping redundant metric measures', () => {
+  for (const [source, measure, ingredient] of [
+    ['1 cup flour (120 g)', '2 cups', 'flour (240 g)'],
+    ['1 cup (240 ml) milk', '2 cups', '(480 ml) milk'],
+    ['1 cup / 120 g flour', '2 cups / 240 g', 'flour'],
+    ['1 cup/120 g flour', '2 cups / 240 g', 'flour'],
+    ['1 cup flour / 120 g', '2 cups / 240 g', 'flour'],
+  ]) {
+    assert.deepEqual(scale(source, 2), { measure, ingredient, converted: false, fallback: false });
+  }
+  assert.equal(scale('1 cup (about 240 ml) milk', 2).ingredient, '(about 480 ml) milk');
+  assert.equal(scale('1 cup flour (120 g)', 2, 'grams').ingredient, 'flour');
+  assert.equal(scale('1 cup (240 ml) milk', 2, 'ml').ingredient, 'milk');
+  assert.equal(scale('1 cup / 120 g flour', 2, 'grams').measure, '240 g');
+  assert.equal(scale('2 (15 oz) cans tomatoes', 2).ingredient, '(15 oz) cans tomatoes');
 });
 
 test('scales mixed fractions, fraction glyphs, and bare counts', () => {
