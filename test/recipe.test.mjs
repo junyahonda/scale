@@ -171,6 +171,31 @@ test('rounds scaled counts and metric amounts to practical cooking increments', 
   assert.equal(scale('1 cup flour', 0.75).measure, '¾ cup');
 });
 
+test('displays the 12-serving recipe in measurable cup and spoon fractions', () => {
+  for (const [servings, cup, fraction, grams] of [
+    [13, '1 cup', '1', '130 g'], [14, '1 ⅛ cups', '1 ⅛', '140 g'],
+  ]) {
+    const factor = servings / 12;
+    assert.equal(scale('1 cup flour (120 g)', factor).measure, cup);
+    assert.equal(scale('1 cup flour (120 g)', factor).ingredient, 'flour (' + grams + ')');
+    assert.equal(scale('1 tsp salt', factor).measure, fraction + ' tsp');
+    assert.equal(scale('1 tbsp olive oil', factor).measure, fraction + ' tbsp');
+  }
+  assert.equal(scale('1–1½ tsp vanilla', 13 / 12).measure, '1–1 ⅝ tsp');
+  assert.equal(scale('¼ tsp salt', 0.25).measure, '⅛ tsp');
+  assert.equal(scale('0 tsp salt', 2).measure, '0 tsp');
+});
+
+test('formats scaled weights, volumes and bare counts without long decimals', () => {
+  for (const unit of ['oz', 'fl oz', 'lb', 'pint', 'quart', 'gallon']) {
+    assert.match(scale('1 ' + unit + ' stock', 14 / 12).measure, /^1 ⅛ /);
+  }
+  for (const unit of ['g', 'mg', 'kg', 'ml', 'cl', 'l']) {
+    assert.doesNotMatch(scale('1 ' + unit + ' stock', 13 / 12).measure, /\.\d{3}/);
+  }
+  assert.equal(scale('¼ onion', 13 / 12).measure, '¼');
+});
+
 test('preserves small fractions and rounds without reversing the scale direction', () => {
   assert.equal(scale('¼ onion', 0.5).measure, '⅛');
   assert.equal(scale('1 onion', 1 / 3).measure, '⅓');

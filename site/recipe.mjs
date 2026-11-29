@@ -184,7 +184,10 @@ const fractions = [
   [1 / 8, '⅛'], [1 / 4, '¼'], [1 / 3, '⅓'], [3 / 8, '⅜'], [1 / 2, '½'],
   [5 / 8, '⅝'], [2 / 3, '⅔'], [3 / 4, '¾'], [7 / 8, '⅞'],
 ];
-const decimal = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4, useGrouping: false });
+const fractionSteps = [...fractions.map(([value]) => value), 1];
+const metricUnits = new Set(['g', 'ml', 'kg', 'mg', 'cl', 'l']);
+const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, useGrouping: false });
+const tinyDecimal = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 2, useGrouping: false });
 const spelledUnits = /^(cups?|tablespoons?|teaspoons?|(?:fluid )?ounces?|pounds?|(?:kilo|milli)?gram(?:me)?s?|(?:milli|centi)?lit(?:er|re)s?|pints?|quarts?|gallons?)$/i;
 
 function formatUnit(label, singular) {
@@ -193,22 +196,37 @@ function formatUnit(label, singular) {
   return singular ? stem : `${stem}${label === label.toUpperCase() ? 'S' : 's'}`;
 }
 
+function roundToFraction(value) {
+  const whole = Math.floor(value);
+  const rest = value - whole;
+  if (whole && rest < 0.1) return whole;
+  const step = fractionSteps.reduce((nearest, candidate) =>
+    Math.abs(candidate - rest) < Math.abs(nearest - rest) ? candidate : nearest);
+  return whole + step;
+}
+
 function roundMeasure(value, unit, scaled, converted) {
+  if (value && unit && !metricUnits.has(unit)) return roundToFraction(value);
   if (!value || (!scaled && !converted)) return value;
   if (unit === 'g' || unit === 'ml') {
     if (value < 10) return Math.round(value * 10) / 10 || value;
     const step = scaled && unit === 'g' && value > 100 ? 5 : 1;
     return Math.round(value / step) * step;
   }
-  return unit === null && value >= 0.5 ? Math.round(value * 2) / 2 : value;
+  if (unit === null) {
+    if (value >= 0.5) return Math.round(value * 2) / 2;
+    if (value >= 1 / 8) return roundToFraction(value);
+  }
+  return value;
 }
 
 function formatNumber(value) {
   const whole = Math.floor(value);
-  if (Math.abs(value - Math.round(value)) < 1e-9) return String(Math.round(value));
+  const integer = Math.round(value);
+  if (value === integer || (integer && Math.abs(value - integer) < 1e-9)) return String(integer);
   const fraction = fractions.find(([part]) => Math.abs(value - whole - part) < 1e-9);
   if (fraction) return `${whole || ''}${whole ? ' ' : ''}${fraction[1]}`;
-  return decimal.format(value);
+  return (value < 0.1 ? tinyDecimal : decimal).format(value);
 }
 
 function densityFor(ingredient) {
