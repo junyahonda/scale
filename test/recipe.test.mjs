@@ -1,0 +1,127 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseIngredient, parseRecipe, scaleIngredient } from '../site/recipe.mjs';
+
+function scale(line, factor, mode) {
+  return scaleIngredient(parseIngredient(line), factor, mode);
+}
+
+test('scales comma-grouped amounts without dropping decimal-comma support', () => {
+  assert.equal(scale('1,200 g potatoes', 2).measure, '2400 g');
+  assert.equal(scale('1,200.5 g potatoes', 2).measure, '2401 g');
+  assert.equal(scale('1,000,000 ml water', 0.5).measure, '500000 ml');
+  assert.equal(scale('0,500 kg potatoes', 2).measure, '1 kg');
+});
+
+test('treats typographic fraction slashes as fractions rather than text', () => {
+  assert.deepEqual(scale('1⁄2 cup milk', 2), {
+    measure: '1 cup', ingredient: 'milk', converted: false, fallback: false,
+  });
+  assert.equal(scale('1 1⁄2 cups milk', 2).measure, '3 cups');
+  assert.equal(parseIngredient('1⁄0 cup milk'), null);
+});
+
+test('uses known ingredient names rather than matching words in unknown compounds', () => {
+  for (const ingredient of ['rice flour', 'milk chocolate chips', 'cooked rice', 'powdered milk']) {
+    const scaled = scale('1 cup ' + ingredient, 1, 'grams');
+    assert.equal(scaled.measure, '237 ml', ingredient);
+    assert.equal(scaled.fallback, true, ingredient);
+  }
+  assert.equal(scale('1 cup dark brown sugar, packed', 1, 'grams').measure, '213 g');
+  assert.equal(scale('1 cup peanut butter', 1, 'grams').measure, '256 g');
+  assert.equal(scale('1 cup whole milk', 1, 'grams').measure, '245 g');
+});
+
+test('scales both bounds when a range spells out each unit', () => {
+  assert.deepEqual(scale('1 cup to 1½ cups milk', 2), {
+    measure: '2–3 cups', ingredient: 'milk', converted: false, fallback: false,
+  });
+  assert.equal(scale('1 cup-1½ cups milk', 2, 'grams').measure, '490–735 g');
+  assert.equal(scale('1 tsp – 2 tbsp oil', 2).measure, '2 tsp–4 tbsp');
+  assert.equal(scale('1 tsp – 2 tbsp oil', 2, 'ml').measure, '9.9–59 ml');
+});
+
+test('allows an of-prefix and parenthetical notes in known density names', () => {
+  assert.deepEqual(scale('1 cup of flour', 1, 'grams'), {
+    measure: '120 g', ingredient: 'of flour', converted: true, fallback: false,
+  });
+  assert.deepEqual(scale('1 cup (2 sticks) unsalted butter', 1, 'grams'), {
+    measure: '227 g', ingredient: '(2 sticks) unsalted butter', converted: true, fallback: false,
+  });
+  assert.equal(scale('1 cup of (sifted) rice flour', 1, 'grams').measure, '237 ml');
+});
+
+test('keeps leading descriptions but ignores trailing gram-conversion notes', () => {
+  for (const ingredient of ['(cooked) white rice', '(coarse kosher) salt', '(cooked, drained) rice']) {
+    const scaled = scale('1 cup ' + ingredient, 1, 'grams');
+    assert.equal(scaled.measure, '237 ml', ingredient);
+    assert.equal(scaled.fallback, true, ingredient);
+  }
+  for (const ingredient of [
+    'flour (sifted) plus more for dusting', 'flour for dusting', 'flour or cornstarch',
+    'flour divided', 'flour, sifted',
+  ]) {
+    assert.deepEqual(scale('1 cup ' + ingredient, 1, 'grams'), {
+      measure: '120 g', ingredient, converted: true, fallback: false,
+    });
+  }
+  assert.equal(scale('1 cup unsalted butter (2 sticks)', 1, 'grams').measure, '227 g');
+  assert.equal(scale('1 tsp fine salt to taste', 1, 'grams').measure, '6 g');
+});
+
+test('drops leading equivalents before matching grams, including those followed by of', () => {
+  for (const ingredient of ['(240 ml) of milk', '(about 240 ml) milk', '(ml) milk', '(½ pint) of (whole) milk']) {
+    assert.deepEqual(scale('1 cup ' + ingredient, 1, 'grams'), {
+      measure: '245 g', ingredient, converted: true, fallback: false,
+    });
+  }
+});
+
+test('scales mixed fractions, fraction glyphs, and bare counts', () => {
+  assert.equal(scale('• 1 1/2 cups flour', 2).measure, '3 cups');
+  assert.equal(scale('1½ cups flour', 0.5).measure, '¾ cup');
+  assert.equal(scale('½ lemon', 3).measure, '1 ½');
+  assert.equal(scale('scant 1/3 tsp salt', 2).measure, 'scant ⅔ tsp');
+  assert.equal(scale('2 eggs', 1.5).measure, '3');
+});
+
+test('scales both range endpoints, decimals, compact metric units and combined measures', () => {
+  assert.equal(scale('1–1½ tsp vanilla', 2).measure, '2–3 tsp');
+  assert.equal(scale('2 to 4 cloves garlic', 0.5).measure, '1–2');
+  assert.equal(scale('0,5kg potatoes', 2).measure, '1 kg');
+  assert.equal(scale('120ml milk', 0.5).measure, '60 ml');
+  assert.equal(scale('1 cup + 2 tbsp flour', 2).measure, '2 cups + 4 tbsp');
+  assert.equal(scale('1 fl oz vinegar', 2).measure, '2 fl oz');
+});
+
+test('converts volume and known densities, flags unknown densities, leaves existing mass alone', () => {
+  assert.deepEqual(scale('1 cup flour', 1.5, 'grams'), {
+    measure: '180 g', ingredient: 'flour', converted: true, fallback: false,
+  });
+  assert.equal(scale('2 tablespoons butter', 2, 'grams').measure, '57 g');
+  assert.equal(scale('1 tsp honey', 1, 'ml').measure, '4.9 ml');
+  assert.equal(scale('1 cup chopped walnuts', 2, 'ml').measure, '473 ml');
+  assert.deepEqual(scale('1–2 cups chopped walnuts', 2, 'grams'), {
+    measure: '473–946 ml', ingredient: 'chopped walnuts', converted: true, fallback: true,
+  });
+  assert.equal(scale('1 tsp kosher salt', 1, 'grams').fallback, true);
+  assert.equal(scale('250 g chocolate', 2, 'ml').measure, '500 g');
+});
+
+test('detects servings and preserves unmeasured ingredients and instructions', () => {
+  const recipe = parseRecipe('Lemon Cake\nYield: 4 servings\n## Ingredients\n1 cup flour\nSalt to taste\nDirections:\n1. Bake for 30 minutes at 350°F.');
+  assert.equal(recipe.title, 'Lemon Cake');
+  assert.equal(recipe.servings, 4);
+  assert.equal(recipe.rows[0].ingredient.ingredient, 'flour');
+  assert.deepEqual(recipe.rows.slice(1).map(({ text, section, ingredient }) => [text, section, ingredient]), [
+    ['Salt to taste', 'ingredients', null],
+    ['Directions:', 'instructions', null],
+    ['1. Bake for 30 minutes at 350°F.', 'instructions', null],
+  ]);
+  for (const line of ['Serves 4', 'Serves: 4', 'Servings: 4', 'Makes 4', '4 servings']) {
+    assert.equal(parseRecipe(`${line}\n1 cup rice`).servings, 4);
+  }
+  assert.equal(parseRecipe('1 cup rice').servings, null);
+  assert.equal(parseIngredient('1/0 cup rice'), null);
+  assert.equal(parseIngredient('1. Bake until golden'), null);
+});

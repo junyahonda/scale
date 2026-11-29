@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f9f6ed">
+  <meta name="description" content="Scale a recipe in seconds and keep it on your phone.">
+  <title>Scale — Recipe scaler</title>
+  <link rel="icon" href="./scale.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <img src="./scale.svg" width="34" height="34" alt="">
+      <span>scale<span class="brand-dot">.</span></span>
+    </div>
+    <button id="theme" class="icon-button" type="button" aria-pressed="false" aria-label="Dark mode">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20.8 14.4A9 9 0 0 1 9.6 3.2 9 9 0 1 0 20.8 14.4Z"/></svg>
+    </button>
+  </header>
+
+  <main>
+    <section class="intro" aria-labelledby="intro-title">
+      <p class="eyebrow"><span></span> THE KITCHEN TOOLKIT</p>
+      <h1 id="intro-title">Recipe scaler</h1>
+      <p class="lede">Paste a recipe. Cook for the number of people at your table.</p>
+    </section>
+
+    <section id="source-panel" class="card source-panel" aria-labelledby="source-title">
+      <div class="card-heading">
+        <div>
+          <p class="eyebrow step">01 / RECIPE</p>
+          <h2 id="source-title">Your recipe</h2>
+        </div>
+        <button id="edit" class="secondary" type="button" hidden>Edit recipe</button>
+      </div>
+      <form id="recipe-form">
+        <label class="sr-only" for="recipe-input">Paste your recipe</label>
+        <textarea id="recipe-input" rows="6" autocomplete="off" placeholder="Paste here, ideally with one ingredient per line.&#10;&#10;Serves 4&#10;1½ cups flour&#10;2 eggs" required></textarea>
+        <div class="form-actions">
+          <button class="primary" type="submit">Use recipe <span aria-hidden="true">→</span></button>
+          <button id="sample" class="text-button" type="button">Try a sample</button>
+        </div>
+      </form>
+      <p id="saved-title" class="saved-title" hidden></p>
+    </section>
+
+    <div id="results" hidden>
+      <section class="card serving-panel" aria-labelledby="serving-title">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow step">02 / PORTIONS</p>
+            <h2 id="serving-title">Servings</h2>
+          </div>
+          <div class="stepper">
+            <button id="less" type="button" aria-label="Decrease servings">−</button>
+            <output id="target" aria-live="polite"></output>
+            <button id="more" type="button" aria-label="Increase servings">+</button>
+          </div>
+        </div>
+        <div class="serving-details">
+          <label for="original">Original serves</label>
+          <input id="original" type="number" inputmode="numeric" min="1" step="1">
+          <span aria-hidden="true">·</span>
+          <span id="factor"></span>
+        </div>
+      </section>
+
+      <section class="card cooking-panel" aria-labelledby="cooking-title">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow step">03 / COOK</p>
+            <h2 id="cooking-title">Ingredients</h2>
+          </div>
+          <button id="awake" class="secondary" type="button" aria-pressed="false">Keep screen on</button>
+        </div>
+        <p id="wake-status" class="hint" role="status" hidden></p>
+        <fieldset class="units">
+          <legend class="sr-only">Measurement units</legend>
+          <label><input type="radio" name="units" value="original" checked><span>Original</span></label>
+          <label><input type="radio" name="units" value="grams"><span>Grams</span></label>
+          <label><input type="radio" name="units" value="ml"><span>Milliliters</span></label>
+        </fieldset>
+        <ul id="ingredients" class="ingredients"></ul>
+        <p id="conversion-note" class="hint" hidden></p>
+      </section>
+      <section id="instructions-panel" class="card instructions-panel" aria-labelledby="instructions-title" hidden>
+        <h2 id="instructions-title">Directions &amp; notes</h2>
+        <div id="instructions"></div>
+      </section>
+    </div>
+
+    <footer>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
+      <span>No accounts. Recipes stay on this device.</span>
+    </footer>
+  </main>
+</body>
+</html>
