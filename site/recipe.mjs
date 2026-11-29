@@ -73,11 +73,13 @@ function parseAmount(text) {
       const bound = readNumber(end.groups.first);
       const endUnit = readUnit(endText.slice(end[0].length));
       if (Number.isFinite(bound) && endUnit.unit) {
-        return { ...start, first, last: bound, endUnit, remainder: endUnit.remainder };
+        const source = text.slice(0, text.length - endUnit.remainder.length).trimEnd();
+        return { ...start, first, last: bound, endUnit, source, remainder: endUnit.remainder };
       }
     }
   }
-  return { ...start, first, last };
+  const source = text.slice(0, text.length - start.remainder.length).trimEnd();
+  return { ...start, first, last, source };
 }
 
 export function parseIngredient(line) {
@@ -97,7 +99,9 @@ export function parseIngredient(line) {
     amount = next;
   }
 
-  return { qualifier, amounts, ingredient: amount.remainder };
+  const sourceIngredient = amount.sourceRemainder ?? amount.remainder;
+  const sourceMeasure = trimmed.slice(0, trimmed.length - sourceIngredient.length).trimEnd();
+  return { qualifier, amounts, ingredient: amount.remainder, sourceMeasure, sourceIngredient };
 }
 
 function parseMeasure(text) {
@@ -111,7 +115,9 @@ function parseMeasure(text) {
   const trailing = amount.remainder.match(/^(.+?)\s*\/\s*(.+)$/);
   if (trailing && !hasQuantityClause(trailing[1])) {
     const alternative = parseAmount(trailing[2]);
-    if (alternative?.unit && !alternative.remainder) return { ...amount, alternative, remainder: trailing[1].trimEnd() };
+    if (alternative?.unit && !alternative.remainder) {
+      return { ...amount, alternative, remainder: trailing[1].trimEnd(), sourceRemainder: amount.remainder };
+    }
   }
   return amount;
 }
@@ -184,7 +190,10 @@ const fractions = [
   [1 / 8, '⅛'], [1 / 4, '¼'], [1 / 3, '⅓'], [3 / 8, '⅜'], [1 / 2, '½'],
   [5 / 8, '⅝'], [2 / 3, '⅔'], [3 / 4, '¾'], [7 / 8, '⅞'],
 ];
-const decimal = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4, useGrouping: false });
+const fractionSteps = [...fractions.map(([value]) => value), 1];
+const metricUnits = new Set(['g', 'ml', 'kg', 'mg', 'cl', 'l']);
+const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, useGrouping: false });
+const tinyDecimal = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 2, useGrouping: false });
 const spelledUnits = /^(cups?|tablespoons?|teaspoons?|(?:fluid )?ounces?|pounds?|(?:kilo|milli)?gram(?:me)?s?|(?:milli|centi)?lit(?:er|re)s?|pints?|quarts?|gallons?)$/i;
 
 function formatUnit(label, singular) {
@@ -193,22 +202,37 @@ function formatUnit(label, singular) {
   return singular ? stem : `${stem}${label === label.toUpperCase() ? 'S' : 's'}`;
 }
 
+function roundToFraction(value) {
+  const whole = Math.floor(value);
+  const rest = value - whole;
+  if (whole && rest < 0.1) return whole;
+  const step = fractionSteps.reduce((nearest, candidate) =>
+    Math.abs(candidate - rest) < Math.abs(nearest - rest) ? candidate : nearest);
+  return whole + step;
+}
+
 function roundMeasure(value, unit, scaled, converted) {
+  if (value && unit && !metricUnits.has(unit)) return roundToFraction(value);
   if (!value || (!scaled && !converted)) return value;
   if (unit === 'g' || unit === 'ml') {
     if (value < 10) return Math.round(value * 10) / 10 || value;
     const step = scaled && unit === 'g' && value > 100 ? 5 : 1;
     return Math.round(value / step) * step;
   }
-  return unit === null && value >= 0.5 ? Math.round(value * 2) / 2 : value;
+  if (unit === null) {
+    if (value >= 0.5) return Math.round(value * 2) / 2;
+    if (value >= 1 / 8) return roundToFraction(value);
+  }
+  return value;
 }
 
 function formatNumber(value) {
   const whole = Math.floor(value);
-  if (Math.abs(value - Math.round(value)) < 1e-9) return String(Math.round(value));
+  const integer = Math.round(value);
+  if (value === integer || (integer && Math.abs(value - integer) < 1e-9)) return String(integer);
   const fraction = fractions.find(([part]) => Math.abs(value - whole - part) < 1e-9);
   if (fraction) return `${whole || ''}${whole ? ' ' : ''}${fraction[1]}`;
-  return decimal.format(value);
+  return (value < 0.1 ? tinyDecimal : decimal).format(value);
 }
 
 function densityFor(ingredient) {
@@ -234,6 +258,10 @@ function readEquivalent(content) {
 }
 
 export function scaleIngredient(parsed, factor, mode = 'original') {
+  const unscaled = () => ({
+    measure: parsed.sourceMeasure, ingredient: parsed.sourceIngredient, converted: false, fallback: false,
+  });
+  if (factor === 1 && mode === 'original') return unscaled();
   const target = mode === 'grams' ? 'g' : mode === 'ml' ? 'ml' : null;
   const inTargetUnit = (amount) => target && amount?.unit === target && (!amount.endUnit || amount.endUnit.unit === target);
   const converts = (amount) => target && (Object.hasOwn(mlPerUnit, amount.unit) || Object.hasOwn(mlPerUnit, amount.endUnit?.unit));
@@ -249,6 +277,8 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
   const parenthetical = target && parsed.amounts.length === 1 && primary.unit && !inTargetUnit(primary.alternative)
     ? Array.from(equivalents.values()).find(inTargetUnit)
     : null;
+  const hideEquivalents = parenthetical || parsed.amounts.some((amount) => converts(amount) || inTargetUnit(amount.alternative));
+  if (factor === 1 && target && !hideEquivalents) return unscaled();
   const density = mode === 'grams' ? densityFor(parsed.ingredient) : null;
   let converted = false;
   let fallback = false;
@@ -269,11 +299,12 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
     return { number: formatNumber(rounded), label, unit, rounded };
   };
   const withUnit = ({ number, label }) => label ? `${number} ${label}` : number;
-  const formatAmount = ({ first, last, unit, unitText, endUnit }, original = false) => {
+  const formatAmount = ({ first, last, unit, unitText, endUnit, source }, original = false) => {
     const firstBound = convertBound(first, unit, unitText, original);
-    if (last === null) return withUnit(formatBound(firstBound));
+    if (last === null) return factor === 1 && !firstBound.metric ? source : withUnit(formatBound(firstBound));
     const lastBound = convertBound(last, endUnit?.unit ?? unit, endUnit?.unitText ?? unitText, original);
     const roundMetric = firstBound.metric || lastBound.metric;
+    if (factor === 1 && !roundMetric) return source;
     let start = formatBound(firstBound, roundMetric);
     let end = formatBound(lastBound, roundMetric);
     if (start.unit !== end.unit) return `${withUnit(start)}–${withUnit(end)}`;
@@ -288,7 +319,6 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
     const alternative = amount.alternative && !converts(amount) ? ' / ' + formatAmount(amount.alternative, true) : '';
     return prefix + formatAmount(amount) + alternative;
   }).join('');
-  const hideEquivalents = parenthetical || parsed.amounts.some((amount) => converts(amount) || inTargetUnit(amount.alternative));
   const ingredient = equivalents.size
     ? parsed.ingredient.replace(parentheticalPattern, (original, space, _content, index) => {
       const equivalent = equivalents.get(index);

@@ -171,6 +171,48 @@ test('rounds scaled counts and metric amounts to practical cooking increments', 
   assert.equal(scale('1 cup flour', 0.75).measure, '¾ cup');
 });
 
+test('displays the 12-serving recipe in measurable cup and spoon fractions', () => {
+  for (const [servings, cup, fraction, grams] of [
+    [13, '1 cup', '1', '130 g'], [14, '1 ⅛ cups', '1 ⅛', '140 g'],
+  ]) {
+    const factor = servings / 12;
+    assert.equal(scale('1 cup flour (120 g)', factor).measure, cup);
+    assert.equal(scale('1 cup flour (120 g)', factor).ingredient, 'flour (' + grams + ')');
+    assert.equal(scale('1 tsp salt', factor).measure, fraction + ' tsp');
+    assert.equal(scale('1 tbsp olive oil', factor).measure, fraction + ' tbsp');
+  }
+  assert.equal(scale('1–1½ tsp vanilla', 13 / 12).measure, '1–1 ⅝ tsp');
+  assert.equal(scale('¼ tsp salt', 0.25).measure, '⅛ tsp');
+  assert.equal(scale('0 tsp salt', 2).measure, '0 tsp');
+});
+
+test('keeps source notation exactly when quantities are neither scaled nor converted', () => {
+  for (const [line, measure, ingredient] of [
+    ['1/16 tsp salt', '1/16 tsp', 'salt'],
+    ['0.105 kg flour', '0.105 kg', 'flour'],
+    ['1 cup flour (120.0050 g)', '1 cup', 'flour (120.0050 g)'],
+    ['about 1/16 to ⅛ tsp salt', 'about 1/16 to ⅛ tsp', 'salt'],
+    ['1 cup flour / 120.0050 g', '1 cup', 'flour / 120.0050 g'],
+    ['1 cup/120.0050 g flour', '1 cup/120.0050 g', 'flour'],
+    ['1/8 cup plus 1/16 tsp spice', '1/8 cup plus 1/16 tsp', 'spice'],
+  ]) {
+    assert.deepEqual(scale(line, 1), { measure, ingredient, converted: false, fallback: false });
+  }
+  assert.equal(scale('0.105 kg flour', 1, 'grams').measure, '0.105 kg');
+  assert.equal(scale('1 cup flour (120.0050 g)', 1, 'grams').measure, '120.0050 g');
+  assert.equal(scale('1/16 tsp salt', 1, 'ml').measure, '0.3 ml');
+});
+
+test('formats scaled weights, volumes and bare counts without long decimals', () => {
+  for (const unit of ['oz', 'fl oz', 'lb', 'pint', 'quart', 'gallon']) {
+    assert.match(scale('1 ' + unit + ' stock', 14 / 12).measure, /^1 ⅛ /);
+  }
+  for (const unit of ['g', 'mg', 'kg', 'ml', 'cl', 'l']) {
+    assert.doesNotMatch(scale('1 ' + unit + ' stock', 13 / 12).measure, /\.\d{3}/);
+  }
+  assert.equal(scale('¼ onion', 13 / 12).measure, '¼');
+});
+
 test('preserves small fractions and rounds without reversing the scale direction', () => {
   assert.equal(scale('¼ onion', 0.5).measure, '⅛');
   assert.equal(scale('1 onion', 1 / 3).measure, '⅓');
