@@ -110,6 +110,21 @@ test('prefers a supplied target-unit equivalent and keeps non-target equivalents
   assert.equal(scale('1 cup (about 240 ml) milk', 2, 'ml').measure, 'about 480 ml');
 });
 
+test('leaves quantities in a trailing qualifier clause as note text', () => {
+  for (const ingredient of [
+    'flour plus more for dusting (10 g)', 'flour, plus some for the pan (10 g)',
+    'flour or more (10 g)', 'flour to taste (10 g)', 'flour for dusting / 10 g',
+  ]) {
+    assert.deepEqual(scale('1 cup ' + ingredient, 2, 'grams'), {
+      measure: '240 g', ingredient, converted: true, fallback: false,
+    });
+    assert.equal(scale('1 cup ' + ingredient, 2).ingredient, ingredient);
+  }
+  assert.deepEqual(scale('1 cup (140 g) flour plus more for dusting (10 g)', 2, 'grams'), {
+    measure: '280 g', ingredient: 'flour plus more for dusting (10 g)', converted: false, fallback: false,
+  });
+});
+
 test('keeps a first unmeasured ingredient and recognizes titles before recipe metadata', () => {
   const recipe = parseRecipe('Serves 4\nGarlic\n1 cup flour\nPepper');
   assert.equal(recipe.title, '');

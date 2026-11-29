@@ -36,6 +36,7 @@ const servingPattern = /^(?:(?:serves?|servings?|yield|makes?)\b\s*:?\s*(?:about
 const bulletPattern = /^(?:[-–—*•▪◦]\s+|\[\s?\]\s+)/;
 const qualifierPattern = /^(?:(?:about|approx\.?|approximately|scant|heaping|heaped|level)\s+)/i;
 const parentheticalPattern = /(\s*)\(([^()]*)\)/g;
+const qualifierClause = /[,;]|\b(?:plus|more|for|or|divided|to\s+taste)\b/i;
 const instructionsHeading = /^(?:directions?|instructions?|method|preparation|steps?|notes?|nutrition(?: facts| information)?|equipment)\s*:?$/i;
 const ingredientsHeading = /^ingredients?\s*:?$/i;
 
@@ -107,11 +108,15 @@ function parseMeasure(text) {
     if (alternative?.unit && alternative.remainder) return { ...amount, alternative, remainder: alternative.remainder };
   }
   const trailing = amount.remainder.match(/^(.+?)\s*\/\s*(.+)$/);
-  if (trailing) {
+  if (trailing && !hasQualifierClause(trailing[1])) {
     const alternative = parseAmount(trailing[2]);
     if (alternative?.unit && !alternative.remainder) return { ...amount, alternative, remainder: trailing[1].trimEnd() };
   }
   return amount;
+}
+
+function hasQualifierClause(text) {
+  return qualifierClause.test(text.replace(parentheticalPattern, ' '));
 }
 
 function headingText(line) {
@@ -209,8 +214,8 @@ function densityFor(ingredient) {
     if (!isEquivalent) qualifiers.push(qualifier);
     rest = rest.slice(leading[0].length).replace(/^of\s+/, '');
   }
-  const base = rest.replace(/\([^()]*\)/g, ' ')
-    .split(/[,;(]|\b(?:plus|for|or|divided|to\s+taste)\b/, 1)[0];
+  const base = rest.replace(parentheticalPattern, ' ')
+    .split('(', 1)[0].split(qualifierClause, 1)[0];
   const name = [...qualifiers, base].join(' ').trim().replace(/\s+/g, ' ');
   return gramsPerCup.find(([pattern]) => pattern.test(name))?.[1];
 }
@@ -227,8 +232,16 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
   const inTargetUnit = (amount) => target && amount?.unit === target && (!amount.endUnit || amount.endUnit.unit === target);
   const converts = (amount) => target && (Object.hasOwn(mlPerUnit, amount.unit) || Object.hasOwn(mlPerUnit, amount.endUnit?.unit));
   const primary = parsed.amounts[0];
+  const equivalents = new Map();
+  if (parsed.amounts.some((amount) => amount.unit)) {
+    for (const { 2: content, index } of parsed.ingredient.matchAll(parentheticalPattern)) {
+      if (hasQualifierClause(parsed.ingredient.slice(0, index))) break;
+      const equivalent = readEquivalent(content);
+      if (equivalent) equivalents.set(index, equivalent);
+    }
+  }
   const parenthetical = target && parsed.amounts.length === 1 && primary.unit && !inTargetUnit(primary.alternative)
-    ? Array.from(parsed.ingredient.matchAll(parentheticalPattern), ([, , content]) => readEquivalent(content)).find(inTargetUnit)
+    ? Array.from(equivalents.values()).find(inTargetUnit)
     : null;
   const density = mode === 'grams' ? densityFor(parsed.ingredient) : null;
   let converted = false;
@@ -258,9 +271,9 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
     return prefix + formatAmount(amount) + alternative;
   }).join('');
   const hideEquivalents = parenthetical || parsed.amounts.some((amount) => converts(amount) || inTargetUnit(amount.alternative));
-  const ingredient = parsed.amounts.some((amount) => amount.unit)
-    ? parsed.ingredient.replace(parentheticalPattern, (original, space, content) => {
-      const equivalent = readEquivalent(content);
+  const ingredient = equivalents.size
+    ? parsed.ingredient.replace(parentheticalPattern, (original, space, _content, index) => {
+      const equivalent = equivalents.get(index);
       if (!equivalent) return original;
       return hideEquivalents ? '' : `${space}(${equivalent.qualifier}${formatAmount(equivalent, true)})`;
     }).trim()
