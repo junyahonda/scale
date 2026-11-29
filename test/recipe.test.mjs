@@ -118,6 +118,10 @@ test('keeps a first unmeasured ingredient and recognizes titles before recipe me
   assert.equal(parseRecipe('Fresh garlic\n1 cup flour').rows[0].text, 'Fresh garlic');
   assert.equal(parseRecipe('Lemon pancakes\nServes 4\nIngredients\n1 cup flour').title, 'Lemon pancakes');
   assert.equal(parseRecipe('# Chili\n2 cups beans').title, 'Chili');
+  const chili = parseRecipe('Chili\nServes 4\nIngredients\n2 cups beans');
+  assert.equal(chili.title, 'Chili');
+  assert.deepEqual(chili.rows.map(({ text }) => text), ['2 cups beans']);
+  assert.equal(parseRecipe('Chili\n## Ingredients\n2 cups beans').title, 'Chili');
 });
 
 test('scales mixed fractions, fraction glyphs, and bare counts', () => {

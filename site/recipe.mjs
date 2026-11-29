@@ -147,7 +147,7 @@ export function parseRecipe(text) {
     if (!ingredient && !hasContent && !inInstructions && !title) {
       const next = headingText(lines[index + 1] ?? '');
       const inferredTitle = (servingPattern.test(next) || ingredientsHeading.test(next)) &&
-        /\S+\s+\S+/.test(line) && !line.endsWith(':') && !bulletPattern.test(line) && !/\d|\b(?:to taste|as needed)\b/i.test(line);
+        !line.endsWith(':') && !bulletPattern.test(line) && !/\d|\b(?:to taste|as needed)\b/i.test(line);
       if (/^#\s+/.test(line) || inferredTitle) {
         title = heading;
         continue;
