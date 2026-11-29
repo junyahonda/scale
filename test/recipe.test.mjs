@@ -192,6 +192,13 @@ test('scales both range endpoints, decimals, compact metric units and combined m
   assert.equal(scale('1 fl oz vinegar', 2).measure, '2 fl oz');
 });
 
+test('formats comparable range endpoints with the same rounding and collapses equal results', () => {
+  assert.equal(scale('7.2 ml–1½ tsp vanilla', 1, 'ml').measure, '7.2–7.4 ml');
+  assert.equal(scale('1½ tsp–7.2 ml vanilla', 1, 'ml').measure, '7.2–7.4 ml');
+  assert.equal(scale('7.21 ml–1.47 tsp vanilla', 1, 'ml').measure, '7.2 ml');
+  assert.equal(scale('2–2.1 onions', 1.25).measure, '2 ½');
+});
+
 test('converts volume and known densities, flags unknown densities, leaves existing mass alone', () => {
   assert.deepEqual(scale('1 cup flour', 1.5, 'grams'), {
     measure: '180 g', ingredient: 'flour', converted: true, fallback: false,
