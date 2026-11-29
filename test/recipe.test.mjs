@@ -13,6 +13,14 @@ test('scales comma-grouped amounts without dropping decimal-comma support', () =
   assert.equal(scale('0,500 kg potatoes', 2).measure, '1 kg');
 });
 
+test('treats typographic fraction slashes as fractions rather than text', () => {
+  assert.deepEqual(scale('1⁄2 cup milk', 2), {
+    measure: '1 cup', ingredient: 'milk', converted: false, fallback: false,
+  });
+  assert.equal(scale('1 1⁄2 cups milk', 2).measure, '3 cups');
+  assert.equal(parseIngredient('1⁄0 cup milk'), null);
+});
+
 test('scales mixed fractions, fraction glyphs, and bare counts', () => {
   assert.equal(scale('• 1 1/2 cups flour', 2).measure, '3 cups');
   assert.equal(scale('1½ cups flour', 0.5).measure, '¾ cup');

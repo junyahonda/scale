@@ -6,7 +6,7 @@ const glyphs = {
 
 const groupedInteger = String.raw`[1-9]\d{0,2}(?:,\d{3})+`;
 const groupedNumber = new RegExp(String.raw`^${groupedInteger}(?:\.\d+)?$`);
-const number = String.raw`(?:\d+[\s-]+\d+\s*\/\s*\d+|\d*\s*[${Object.keys(glyphs).join('')}]|\d+\s*\/\s*\d+|${groupedInteger}(?:\.\d+)?|\d+(?:[.,]\d+)?|[.,]\d+)`;
+const number = String.raw`(?:\d+[\s-]+\d+\s*[/⁄]\s*\d+|\d*\s*[${Object.keys(glyphs).join('')}]|\d+\s*[/⁄]\s*\d+|${groupedInteger}(?:\.\d+)?|\d+(?:[.,]\d+)?|[.,]\d+)`;
 const units = {
   cup: ['cups?', 'c\\.?'],
   tbsp: ['tablespoons?', 'tbsps?\\.?', 'tbs?\\.?'],
@@ -28,7 +28,7 @@ const unitPatterns = Object.entries(units).map(([unit, aliases]) => [
   unit, new RegExp(`^(?:${aliases.join('|')})(?=$|[\\s,;.(+])`, 'i'),
 ]);
 const amountPattern = new RegExp(
-  String.raw`^(?<first>${number})(?:\s*(?:[-–—]|\bto\b)\s*(?<last>${number}))?(?=$|[^\d/.,]|[.,](?!\d))`, 'i',
+  String.raw`^(?<first>${number})(?:\s*(?:[-–—]|\bto\b)\s*(?<last>${number}))?(?=$|[^\d/⁄.,]|[.,](?!\d))`, 'i',
 );
 const servingPattern = /^(?:(?:serves?|servings?|yield|makes?)\b\s*:?\s*(?:about\s+)?\d|\d+(?:\s*[-–]\s*\d+)?\s+(?:servings?|portions?)\b)/i;
 const bulletPattern = /^(?:[-–—*•▪◦]\s+|\[\s?\]\s+)/;
@@ -37,7 +37,7 @@ const ingredientsHeading = /^ingredients?\s*:?$/i;
 
 function readNumber(text) {
   const normalized = text.trim().replace(/[¼-¾⅐-⅞]/g, (glyph) => ` ${glyphs[glyph] ?? glyph}`);
-  const fraction = normalized.match(/^(?:(\d+)[\s-]+)?\s*(\d+)\s*\/\s*(\d+)$/);
+  const fraction = normalized.match(/^(?:(\d+)[\s-]+)?\s*(\d+)\s*[/⁄]\s*(\d+)$/);
   if (fraction) return Number(fraction[1] || 0) + Number(fraction[2]) / Number(fraction[3]);
   return Number(groupedNumber.test(normalized) ? normalized.replaceAll(',', '') : normalized.replace(',', '.'));
 }
@@ -66,7 +66,7 @@ export function parseIngredient(line) {
   const trimmed = line.trim().replace(bulletPattern, '');
   const qualifier = trimmed.match(/^(?:(?:about|approx\.?|approximately|scant|heaping|heaped|level)\s+)/i)?.[0] ?? '';
   let amount = parseAmount(trimmed.slice(qualifier.length));
-  if (!amount || !amount.remainder || /^[.,;:)\d/]/.test(amount.remainder)) return null;
+  if (!amount || !amount.remainder || /^[.,;:)\d/⁄]/.test(amount.remainder)) return null;
   const amounts = [amount];
 
   while (amount.unit) {
