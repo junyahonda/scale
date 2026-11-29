@@ -1,11 +1,12 @@
 const root = new URL('./', self.location.href);
 const share = new URL('share', root);
-const cacheName = 'scale-shell-v1';
-const shell = ['./', 'app.mjs', 'recipe.mjs', 'import.mjs', 'style.css', 'scale.svg',
+const cacheName = 'scale-shell-__SCALE_BUILD__';
+const shell = ['./', 'index.html', 'app.mjs', 'recipe.mjs', 'import.mjs', 'style.css', 'scale.svg',
   'manifest.webmanifest', 'scale-192.png', 'scale-512.png'].map((file) => new URL(file, root).href);
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(shell)).then(() => self.skipWaiting()));
+  const requests = shell.map((url) => new Request(url, { cache: 'reload' }));
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -36,11 +37,8 @@ self.addEventListener('fetch', (event) => {
   const shellUrl = navigation ? root.href : url.href;
   if (!shell.includes(shellUrl)) return;
 
-  event.respondWith(fetch(shellUrl, { referrerPolicy: 'no-referrer' }).then(async (response) => {
-    if (response.ok) {
-      const cache = await caches.open(cacheName);
-      await cache.put(shellUrl, response.clone()).catch(() => {});
-    }
-    return response;
-  }).catch(async () => (await caches.match(shellUrl)) ?? Response.error()));
+  event.respondWith(caches.open(cacheName).then(async (cache) => {
+    const cached = await cache.match(shellUrl);
+    return cached ?? fetch(shellUrl, { referrerPolicy: 'no-referrer' });
+  }).catch(() => Response.error()));
 });
