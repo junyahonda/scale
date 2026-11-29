@@ -36,7 +36,8 @@ const servingPattern = /^(?:(?:serves?|servings?|yield|makes?)\b\s*:?\s*(?:about
 const bulletPattern = /^(?:[-–—*•▪◦]\s+|\[\s?\]\s+)/;
 const qualifierPattern = /^(?:(?:about|approx\.?|approximately|scant|heaping|heaped|level)\s+)/i;
 const parentheticalPattern = /(\s*)\(([^()]*)\)/g;
-const qualifierClause = /[,;]|\b(?:plus|more|for|or|divided|to\s+taste)\b/i;
+const quantityClause = /\b(?:plus|more|or|to\s+taste|for\s+(?:the\s+)?(?:dusting|serving|topping|garnish(?:ing)?|greasing|frying|pan))\b/i;
+const densityNoteSeparator = /[,;(]|\b(?:plus|more|for|or|divided|to\s+taste)\b/i;
 const instructionsHeading = /^(?:directions?|instructions?|method|preparation|steps?|notes?|nutrition(?: facts| information)?|equipment)\s*:?$/i;
 const ingredientsHeading = /^ingredients?\s*:?$/i;
 
@@ -108,15 +109,15 @@ function parseMeasure(text) {
     if (alternative?.unit && alternative.remainder) return { ...amount, alternative, remainder: alternative.remainder };
   }
   const trailing = amount.remainder.match(/^(.+?)\s*\/\s*(.+)$/);
-  if (trailing && !hasQualifierClause(trailing[1])) {
+  if (trailing && !hasQuantityClause(trailing[1])) {
     const alternative = parseAmount(trailing[2]);
     if (alternative?.unit && !alternative.remainder) return { ...amount, alternative, remainder: trailing[1].trimEnd() };
   }
   return amount;
 }
 
-function hasQualifierClause(text) {
-  return qualifierClause.test(text.replace(parentheticalPattern, ' '));
+function hasQuantityClause(text) {
+  return quantityClause.test(text.replace(parentheticalPattern, ' '));
 }
 
 function headingText(line) {
@@ -214,8 +215,7 @@ function densityFor(ingredient) {
     if (!isEquivalent) qualifiers.push(qualifier);
     rest = rest.slice(leading[0].length).replace(/^of\s+/, '');
   }
-  const base = rest.replace(parentheticalPattern, ' ')
-    .split('(', 1)[0].split(qualifierClause, 1)[0];
+  const base = rest.replace(parentheticalPattern, ' ').split(densityNoteSeparator, 1)[0];
   const name = [...qualifiers, base].join(' ').trim().replace(/\s+/g, ' ');
   return gramsPerCup.find(([pattern]) => pattern.test(name))?.[1];
 }
@@ -235,7 +235,7 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
   const equivalents = new Map();
   if (parsed.amounts.some((amount) => amount.unit)) {
     for (const { 2: content, index } of parsed.ingredient.matchAll(parentheticalPattern)) {
-      if (hasQualifierClause(parsed.ingredient.slice(0, index))) break;
+      if (hasQuantityClause(parsed.ingredient.slice(0, index))) break;
       const equivalent = readEquivalent(content);
       if (equivalent) equivalents.set(index, equivalent);
     }

@@ -125,6 +125,17 @@ test('leaves quantities in a trailing qualifier clause as note text', () => {
   });
 });
 
+test('scales equivalents after comma-separated preparation notes', () => {
+  const walnuts = '1 cup walnuts, chopped (120 g)';
+  assert.deepEqual(scale(walnuts, 2), {
+    measure: '2 cups', ingredient: 'walnuts, chopped (240 g)', converted: false, fallback: false,
+  });
+  assert.deepEqual(scale(walnuts, 2, 'grams'), {
+    measure: '240 g', ingredient: 'walnuts, chopped', converted: false, fallback: false,
+  });
+  assert.equal(scale('1 cup butter, softened / 250 g', 2, 'grams').measure, '500 g');
+});
+
 test('keeps a first unmeasured ingredient and recognizes titles before recipe metadata', () => {
   const recipe = parseRecipe('Serves 4\nGarlic\n1 cup flour\nPepper');
   assert.equal(recipe.title, '');
