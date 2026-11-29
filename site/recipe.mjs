@@ -73,11 +73,13 @@ function parseAmount(text) {
       const bound = readNumber(end.groups.first);
       const endUnit = readUnit(endText.slice(end[0].length));
       if (Number.isFinite(bound) && endUnit.unit) {
-        return { ...start, first, last: bound, endUnit, remainder: endUnit.remainder };
+        const source = text.slice(0, text.length - endUnit.remainder.length).trimEnd();
+        return { ...start, first, last: bound, endUnit, source, remainder: endUnit.remainder };
       }
     }
   }
-  return { ...start, first, last };
+  const source = text.slice(0, text.length - start.remainder.length).trimEnd();
+  return { ...start, first, last, source };
 }
 
 export function parseIngredient(line) {
@@ -97,7 +99,9 @@ export function parseIngredient(line) {
     amount = next;
   }
 
-  return { qualifier, amounts, ingredient: amount.remainder };
+  const sourceIngredient = amount.sourceRemainder ?? amount.remainder;
+  const sourceMeasure = trimmed.slice(0, trimmed.length - sourceIngredient.length).trimEnd();
+  return { qualifier, amounts, ingredient: amount.remainder, sourceMeasure, sourceIngredient };
 }
 
 function parseMeasure(text) {
@@ -111,7 +115,9 @@ function parseMeasure(text) {
   const trailing = amount.remainder.match(/^(.+?)\s*\/\s*(.+)$/);
   if (trailing && !hasQuantityClause(trailing[1])) {
     const alternative = parseAmount(trailing[2]);
-    if (alternative?.unit && !alternative.remainder) return { ...amount, alternative, remainder: trailing[1].trimEnd() };
+    if (alternative?.unit && !alternative.remainder) {
+      return { ...amount, alternative, remainder: trailing[1].trimEnd(), sourceRemainder: amount.remainder };
+    }
   }
   return amount;
 }
@@ -252,6 +258,10 @@ function readEquivalent(content) {
 }
 
 export function scaleIngredient(parsed, factor, mode = 'original') {
+  const unscaled = () => ({
+    measure: parsed.sourceMeasure, ingredient: parsed.sourceIngredient, converted: false, fallback: false,
+  });
+  if (factor === 1 && mode === 'original') return unscaled();
   const target = mode === 'grams' ? 'g' : mode === 'ml' ? 'ml' : null;
   const inTargetUnit = (amount) => target && amount?.unit === target && (!amount.endUnit || amount.endUnit.unit === target);
   const converts = (amount) => target && (Object.hasOwn(mlPerUnit, amount.unit) || Object.hasOwn(mlPerUnit, amount.endUnit?.unit));
@@ -267,6 +277,8 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
   const parenthetical = target && parsed.amounts.length === 1 && primary.unit && !inTargetUnit(primary.alternative)
     ? Array.from(equivalents.values()).find(inTargetUnit)
     : null;
+  const hideEquivalents = parenthetical || parsed.amounts.some((amount) => converts(amount) || inTargetUnit(amount.alternative));
+  if (factor === 1 && target && !hideEquivalents) return unscaled();
   const density = mode === 'grams' ? densityFor(parsed.ingredient) : null;
   let converted = false;
   let fallback = false;
@@ -287,11 +299,12 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
     return { number: formatNumber(rounded), label, unit, rounded };
   };
   const withUnit = ({ number, label }) => label ? `${number} ${label}` : number;
-  const formatAmount = ({ first, last, unit, unitText, endUnit }, original = false) => {
+  const formatAmount = ({ first, last, unit, unitText, endUnit, source }, original = false) => {
     const firstBound = convertBound(first, unit, unitText, original);
-    if (last === null) return withUnit(formatBound(firstBound));
+    if (last === null) return factor === 1 && !firstBound.metric ? source : withUnit(formatBound(firstBound));
     const lastBound = convertBound(last, endUnit?.unit ?? unit, endUnit?.unitText ?? unitText, original);
     const roundMetric = firstBound.metric || lastBound.metric;
+    if (factor === 1 && !roundMetric) return source;
     let start = formatBound(firstBound, roundMetric);
     let end = formatBound(lastBound, roundMetric);
     if (start.unit !== end.unit) return `${withUnit(start)}–${withUnit(end)}`;
@@ -306,7 +319,6 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
     const alternative = amount.alternative && !converts(amount) ? ' / ' + formatAmount(amount.alternative, true) : '';
     return prefix + formatAmount(amount) + alternative;
   }).join('');
-  const hideEquivalents = parenthetical || parsed.amounts.some((amount) => converts(amount) || inTargetUnit(amount.alternative));
   const ingredient = equivalents.size
     ? parsed.ingredient.replace(parentheticalPattern, (original, space, _content, index) => {
       const equivalent = equivalents.get(index);
