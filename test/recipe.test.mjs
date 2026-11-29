@@ -41,6 +41,16 @@ test('scales both bounds when a range spells out each unit', () => {
   assert.equal(scale('1 tsp – 2 tbsp oil', 2, 'ml').measure, '9.9–59 ml');
 });
 
+test('allows an of-prefix and parenthetical notes in known density names', () => {
+  assert.deepEqual(scale('1 cup of flour', 1, 'grams'), {
+    measure: '120 g', ingredient: 'of flour', converted: true, fallback: false,
+  });
+  assert.deepEqual(scale('1 cup (2 sticks) unsalted butter', 1, 'grams'), {
+    measure: '227 g', ingredient: '(2 sticks) unsalted butter', converted: true, fallback: false,
+  });
+  assert.equal(scale('1 cup of (sifted) rice flour', 1, 'grams').measure, '237 ml');
+});
+
 test('scales mixed fractions, fraction glyphs, and bare counts', () => {
   assert.equal(scale('• 1 1/2 cups flour', 2).measure, '3 cups');
   assert.equal(scale('1½ cups flour', 0.5).measure, '¾ cup');

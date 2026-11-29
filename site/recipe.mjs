@@ -171,7 +171,13 @@ function formatNumber(value, metric) {
 }
 
 export function scaleIngredient(parsed, factor, mode = 'original') {
-  const name = parsed.ingredient.split(/[,;(]/, 1)[0].trim().toLowerCase().replace(/\s+/g, ' ');
+  const name = parsed.ingredient
+    .replace(/\([^()]*\)/g, ' ')
+    .split(/[,;(]/, 1)[0]
+    .trim()
+    .toLowerCase()
+    .replace(/^of\s+/, '')
+    .replace(/\s+/g, ' ');
   const density = mode === 'grams' ? gramsPerCup.find(([pattern]) => pattern.test(name))?.[1] : null;
   let converted = false;
   let fallback = false;
