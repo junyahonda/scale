@@ -196,10 +196,11 @@ function formatUnit(label, singular) {
 function roundMeasure(value, unit, scaled, converted) {
   if (!value || (!scaled && !converted)) return value;
   if (unit === 'g' || unit === 'ml') {
+    if (value < 10) return Math.round(value * 10) / 10 || value;
     const step = scaled && unit === 'g' && value > 100 ? 5 : 1;
-    return Math.max(1, Math.round(value / step) * step);
+    return Math.round(value / step) * step;
   }
-  return unit === null ? Math.max(0.5, Math.round(value * 2) / 2) : value;
+  return unit === null && value >= 0.5 ? Math.round(value * 2) / 2 : value;
 }
 
 function formatNumber(value) {
@@ -258,7 +259,11 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
     fallback ||= metric && mode === 'grams' && !toGrams;
     const multiplier = metric ? mlPerUnit[unit] * (toGrams ? density / mlPerUnit.cup : 1) : 1;
     const outputUnit = metric ? (toGrams ? 'g' : 'ml') : unit;
-    const rounded = roundMeasure(value * factor * multiplier, outputUnit, factor !== 1, metric);
+    const base = value * multiplier;
+    const originalBound = roundMeasure(base, outputUnit, false, metric);
+    let rounded = roundMeasure(base * factor, outputUnit, factor !== 1, metric);
+    if (factor < 1) rounded = Math.min(rounded, originalBound);
+    if (factor > 1) rounded = Math.max(rounded, originalBound);
     const label = metric ? outputUnit : formatUnit(unitText, rounded <= 1);
     return { number: formatNumber(rounded), label, unit: outputUnit };
   };

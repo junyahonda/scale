@@ -39,7 +39,7 @@ test('scales both bounds when a range spells out each unit', () => {
   });
   assert.equal(scale('1 cup-1½ cups milk', 2, 'grams').measure, '490–735 g');
   assert.equal(scale('1 tsp – 2 tbsp oil', 2).measure, '2 tsp–4 tbsp');
-  assert.equal(scale('1 tsp – 2 tbsp oil', 2, 'ml').measure, '10–59 ml');
+  assert.equal(scale('1 tsp – 2 tbsp oil', 2, 'ml').measure, '9.9–59 ml');
 });
 
 test('allows an of-prefix and parenthetical notes in known density names', () => {
@@ -171,6 +171,18 @@ test('rounds scaled counts and metric amounts to practical cooking increments', 
   assert.equal(scale('1 cup flour', 0.75).measure, '¾ cup');
 });
 
+test('preserves small fractions and rounds without reversing the scale direction', () => {
+  assert.equal(scale('¼ onion', 0.5).measure, '⅛');
+  assert.equal(scale('1 onion', 1 / 3).measure, '⅓');
+  assert.equal(scale('¾ onion', 0.9).measure, '½');
+  assert.equal(scale('0.8 onion', 0.99).measure, '0.8');
+  assert.equal(scale('0.4 g salt', 0.5).measure, '0.2 g');
+  assert.equal(scale('0.6 ml extract', 0.5).measure, '0.3 ml');
+  assert.equal(scale('0.03 g salt', 0.5).measure, '0.015 g');
+  assert.equal(scale('0 g salt', 2).measure, '0 g');
+  assert.equal(scale('0 eggs', 2).measure, '0');
+});
+
 test('scales both range endpoints, decimals, compact metric units and combined measures', () => {
   assert.equal(scale('1–1½ tsp vanilla', 2).measure, '2–3 tsp');
   assert.equal(scale('2 to 4 cloves garlic', 0.5).measure, '1–2');
@@ -185,7 +197,7 @@ test('converts volume and known densities, flags unknown densities, leaves exist
     measure: '180 g', ingredient: 'flour', converted: true, fallback: false,
   });
   assert.equal(scale('2 tablespoons butter', 2, 'grams').measure, '57 g');
-  assert.equal(scale('1 tsp honey', 1, 'ml').measure, '5 ml');
+  assert.equal(scale('1 tsp honey', 1, 'ml').measure, '4.9 ml');
   assert.equal(scale('1 cup chopped walnuts', 2, 'ml').measure, '473 ml');
   assert.deepEqual(scale('1–2 cups chopped walnuts', 2, 'grams'), {
     measure: '473–946 ml', ingredient: 'chopped walnuts', converted: true, fallback: true,
