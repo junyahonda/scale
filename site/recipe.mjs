@@ -25,10 +25,12 @@ const units = {
   gallon: ['gallons?', 'gal\\.?'],
 };
 const unitPatterns = Object.entries(units).map(([unit, aliases]) => [
-  unit, new RegExp(`^(?:${aliases.join('|')})(?=$|[\\s,;.(+])`, 'i'),
+  unit, new RegExp(`^(?:${aliases.join('|')})(?=$|[\\s,;.(+–—-])`, 'i'),
 ]);
+const rangeSeparator = String.raw`\s*(?:[-–—]|\bto\b)\s*`;
+const rangeStart = new RegExp(`^${rangeSeparator}`, 'i');
 const amountPattern = new RegExp(
-  String.raw`^(?<first>${number})(?:\s*(?:[-–—]|\bto\b)\s*(?<last>${number}))?(?=$|[^\d/⁄.,]|[.,](?!\d))`, 'i',
+  String.raw`^(?<first>${number})(?:${rangeSeparator}(?<last>${number}))?(?=$|[^\d/⁄.,]|[.,](?!\d))`, 'i',
 );
 const servingPattern = /^(?:(?:serves?|servings?|yield|makes?)\b\s*:?\s*(?:about\s+)?\d|\d+(?:\s*[-–]\s*\d+)?\s+(?:servings?|portions?)\b)/i;
 const bulletPattern = /^(?:[-–—*•▪◦]\s+|\[\s?\]\s+)/;
@@ -42,6 +44,15 @@ function readNumber(text) {
   return Number(groupedNumber.test(normalized) ? normalized.replaceAll(',', '') : normalized.replace(',', '.'));
 }
 
+function readUnit(text) {
+  const remainder = text.trimStart();
+  const unitMatch = unitPatterns.map(([unit, pattern]) => [unit, remainder.match(pattern)])
+    .find(([, found]) => found);
+  const unit = unitMatch?.[0] ?? null;
+  const unitText = unitMatch?.[1][0] ?? '';
+  return { unit, unitText, remainder: remainder.slice(unitText.length).trimStart() };
+}
+
 function parseAmount(text) {
   const match = text.match(amountPattern);
   if (!match) return null;
@@ -49,17 +60,20 @@ function parseAmount(text) {
   const last = match.groups.last == null ? null : readNumber(match.groups.last);
   if (!Number.isFinite(first) || (last !== null && !Number.isFinite(last))) return null;
 
-  let remainder = text.slice(match[0].length).trimStart();
-  const unitMatch = unitPatterns.map(([unit, pattern]) => [unit, remainder.match(pattern)])
-    .find(([, found]) => found);
-  let unit = null;
-  let unitText = '';
-  if (unitMatch) {
-    unit = unitMatch[0];
-    unitText = unitMatch[1][0];
-    remainder = remainder.slice(unitText.length).trimStart();
+  const start = readUnit(text.slice(match[0].length));
+  const separator = last === null && start.unit && start.remainder.match(rangeStart);
+  if (separator) {
+    const endText = start.remainder.slice(separator[0].length);
+    const end = endText.match(amountPattern);
+    if (end && end.groups.last == null) {
+      const bound = readNumber(end.groups.first);
+      const endUnit = readUnit(endText.slice(end[0].length));
+      if (Number.isFinite(bound) && endUnit.unit) {
+        return { ...start, first, last: bound, endUnit, remainder: endUnit.remainder };
+      }
+    }
   }
-  return { first, last, unit, unitText, remainder };
+  return { ...start, first, last };
 }
 
 export function parseIngredient(line) {
@@ -161,16 +175,23 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
   const density = mode === 'grams' ? gramsPerCup.find(([pattern]) => pattern.test(name))?.[1] : null;
   let converted = false;
   let fallback = false;
-  const measure = parsed.amounts.map(({ first, last, unit, unitText, join }) => {
+  const formatBound = (value, unit, unitText) => {
     const metric = mode !== 'original' && Object.hasOwn(mlPerUnit, unit);
     const toGrams = metric && density != null;
     converted ||= metric;
     fallback ||= metric && mode === 'grams' && !toGrams;
     const multiplier = metric ? mlPerUnit[unit] * (toGrams ? density / mlPerUnit.cup : 1) : 1;
-    const start = formatNumber(first * factor * multiplier, metric);
-    const end = last == null ? '' : `–${formatNumber(last * factor * multiplier, metric)}`;
-    const label = metric ? (toGrams ? 'g' : 'ml') : formatUnit(unitText, (last ?? first) * factor <= 1);
-    return `${join ? ` ${join} ` : ''}${start}${end}${label ? ` ${label}` : ''}`;
+    const number = formatNumber(value * factor * multiplier, metric);
+    const label = metric ? (toGrams ? 'g' : 'ml') : formatUnit(unitText, value * factor <= 1);
+    return { number, label, unit: metric ? label : unit };
+  };
+  const withUnit = ({ number, label }) => label ? `${number} ${label}` : number;
+  const measure = parsed.amounts.map(({ first, last, unit, unitText, join, endUnit }) => {
+    const start = formatBound(first, unit, unitText);
+    const prefix = join ? ` ${join} ` : '';
+    if (last === null) return prefix + withUnit(start);
+    const end = formatBound(last, endUnit?.unit ?? unit, endUnit?.unitText ?? unitText);
+    return `${prefix}${start.unit === end.unit ? start.number : withUnit(start)}–${withUnit(end)}`;
   }).join('');
   return { measure: `${parsed.qualifier}${measure}`, ingredient: parsed.ingredient, converted, fallback };
 }

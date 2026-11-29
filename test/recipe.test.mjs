@@ -32,6 +32,15 @@ test('uses known ingredient names rather than matching words in unknown compound
   assert.equal(scale('1 cup whole milk', 1, 'grams').measure, '245 g');
 });
 
+test('scales both bounds when a range spells out each unit', () => {
+  assert.deepEqual(scale('1 cup to 1½ cups milk', 2), {
+    measure: '2–3 cups', ingredient: 'milk', converted: false, fallback: false,
+  });
+  assert.equal(scale('1 cup-1½ cups milk', 2, 'grams').measure, '490–735 g');
+  assert.equal(scale('1 tsp – 2 tbsp oil', 2).measure, '2 tsp–4 tbsp');
+  assert.equal(scale('1 tsp – 2 tbsp oil', 2, 'ml').measure, '9.9–59 ml');
+});
+
 test('scales mixed fractions, fraction glyphs, and bare counts', () => {
   assert.equal(scale('• 1 1/2 cups flour', 2).measure, '3 cups');
   assert.equal(scale('1½ cups flour', 0.5).measure, '¾ cup');
