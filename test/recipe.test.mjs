@@ -70,11 +70,84 @@ test('keeps leading descriptions but ignores trailing gram-conversion notes', ()
 });
 
 test('drops leading equivalents before matching grams, including those followed by of', () => {
-  for (const ingredient of ['(240 ml) of milk', '(about 240 ml) milk', '(ml) milk', '(½ pint) of (whole) milk']) {
-    assert.deepEqual(scale('1 cup ' + ingredient, 1, 'grams'), {
+  for (const [source, ingredient] of [
+    ['(240 ml) of milk', 'of milk'], ['(about 240 ml) milk', 'milk'],
+    ['(ml) milk', '(ml) milk'], ['(½ pint) of (whole) milk', 'of (whole) milk'],
+  ]) {
+    assert.deepEqual(scale('1 cup ' + source, 1, 'grams'), {
       measure: '245 g', ingredient, converted: true, fallback: false,
     });
   }
+});
+
+test('scales parenthesized and slash equivalents without keeping redundant metric measures', () => {
+  for (const [source, measure, ingredient] of [
+    ['1 cup flour (120 g)', '2 cups', 'flour (240 g)'],
+    ['1 cup (240 ml) milk', '2 cups', '(480 ml) milk'],
+    ['1 cup / 120 g flour', '2 cups / 240 g', 'flour'],
+    ['1 cup/120 g flour', '2 cups / 240 g', 'flour'],
+    ['1 cup flour / 120 g', '2 cups / 240 g', 'flour'],
+  ]) {
+    assert.deepEqual(scale(source, 2), { measure, ingredient, converted: false, fallback: false });
+  }
+  assert.equal(scale('1 cup (about 240 ml) milk', 2).ingredient, '(about 480 ml) milk');
+  assert.equal(scale('1 cup flour (120 g)', 2, 'grams').ingredient, 'flour');
+  assert.equal(scale('1 cup (240 ml) milk', 2, 'ml').ingredient, 'milk');
+  assert.equal(scale('1 cup / 120 g flour', 2, 'grams').measure, '240 g');
+  assert.equal(scale('2 (15 oz) cans tomatoes', 2).ingredient, '(15 oz) cans tomatoes');
+});
+
+test('prefers a supplied target-unit equivalent and keeps non-target equivalents when no conversion applies', () => {
+  assert.deepEqual(scale('1 oz flour (28 g)', 2, 'grams'), {
+    measure: '56 g', ingredient: 'flour', converted: false, fallback: false,
+  });
+  assert.deepEqual(scale('1 oz flour (28 g)', 2, 'ml'), {
+    measure: '2 oz', ingredient: 'flour (56 g)', converted: false, fallback: false,
+  });
+  assert.equal(scale('1 pint / 473 ml milk', 2, 'ml').measure, '946 ml');
+  assert.equal(scale('1 pint / 473 ml milk', 2, 'grams').measure, '2 pints / 946 ml');
+  assert.equal(scale('1 cup flour (140 g)', 2, 'grams').measure, '280 g');
+  assert.equal(scale('1 cup (about 240 ml) milk', 2, 'ml').measure, 'about 480 ml');
+});
+
+test('leaves quantities in a trailing qualifier clause as note text', () => {
+  for (const ingredient of [
+    'flour plus more for dusting (10 g)', 'flour, plus some for the pan (10 g)',
+    'flour or more (10 g)', 'flour to taste (10 g)', 'flour for dusting / 10 g',
+  ]) {
+    assert.deepEqual(scale('1 cup ' + ingredient, 2, 'grams'), {
+      measure: '240 g', ingredient, converted: true, fallback: false,
+    });
+    assert.equal(scale('1 cup ' + ingredient, 2).ingredient, ingredient);
+  }
+  assert.deepEqual(scale('1 cup (140 g) flour plus more for dusting (10 g)', 2, 'grams'), {
+    measure: '280 g', ingredient: 'flour plus more for dusting (10 g)', converted: false, fallback: false,
+  });
+});
+
+test('scales equivalents after comma-separated preparation notes', () => {
+  const walnuts = '1 cup walnuts, chopped (120 g)';
+  assert.deepEqual(scale(walnuts, 2), {
+    measure: '2 cups', ingredient: 'walnuts, chopped (240 g)', converted: false, fallback: false,
+  });
+  assert.deepEqual(scale(walnuts, 2, 'grams'), {
+    measure: '240 g', ingredient: 'walnuts, chopped', converted: false, fallback: false,
+  });
+  assert.equal(scale('1 cup butter, softened / 250 g', 2, 'grams').measure, '500 g');
+});
+
+test('keeps a first unmeasured ingredient and recognizes titles before recipe metadata', () => {
+  const recipe = parseRecipe('Serves 4\nGarlic\n1 cup flour\nPepper');
+  assert.equal(recipe.title, '');
+  assert.equal(recipe.servings, 4);
+  assert.deepEqual(recipe.rows.map(({ text }) => text), ['Garlic', '1 cup flour', 'Pepper']);
+  assert.equal(parseRecipe('Fresh garlic\n1 cup flour').rows[0].text, 'Fresh garlic');
+  assert.equal(parseRecipe('Lemon pancakes\nServes 4\nIngredients\n1 cup flour').title, 'Lemon pancakes');
+  assert.equal(parseRecipe('# Chili\n2 cups beans').title, 'Chili');
+  const chili = parseRecipe('Chili\nServes 4\nIngredients\n2 cups beans');
+  assert.equal(chili.title, 'Chili');
+  assert.deepEqual(chili.rows.map(({ text }) => text), ['2 cups beans']);
+  assert.equal(parseRecipe('Chili\n## Ingredients\n2 cups beans').title, 'Chili');
 });
 
 test('scales mixed fractions, fraction glyphs, and bare counts', () => {

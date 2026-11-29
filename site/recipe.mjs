@@ -25,7 +25,7 @@ const units = {
   gallon: ['gallons?', 'gal\\.?'],
 };
 const unitPatterns = Object.entries(units).map(([unit, aliases]) => [
-  unit, new RegExp(`^(?:${aliases.join('|')})(?=$|[\\s,;.(+–—-])`, 'i'),
+  unit, new RegExp(`^(?:${aliases.join('|')})(?=$|[\\s,;.(+/–—-])`, 'i'),
 ]);
 const rangeSeparator = String.raw`\s*(?:[-–—]|\bto\b)\s*`;
 const rangeStart = new RegExp(`^${rangeSeparator}`, 'i');
@@ -34,6 +34,10 @@ const amountPattern = new RegExp(
 );
 const servingPattern = /^(?:(?:serves?|servings?|yield|makes?)\b\s*:?\s*(?:about\s+)?\d|\d+(?:\s*[-–]\s*\d+)?\s+(?:servings?|portions?)\b)/i;
 const bulletPattern = /^(?:[-–—*•▪◦]\s+|\[\s?\]\s+)/;
+const qualifierPattern = /^(?:(?:about|approx\.?|approximately|scant|heaping|heaped|level)\s+)/i;
+const parentheticalPattern = /(\s*)\(([^()]*)\)/g;
+const quantityClause = /\b(?:plus|more|or|to\s+taste|for\s+(?:the\s+)?(?:dusting|serving|topping|garnish(?:ing)?|greasing|frying|pan))\b/i;
+const densityNoteSeparator = /[,;(]|\b(?:plus|more|for|or|divided|to\s+taste)\b/i;
 const instructionsHeading = /^(?:directions?|instructions?|method|preparation|steps?|notes?|nutrition(?: facts| information)?|equipment)\s*:?$/i;
 const ingredientsHeading = /^ingredients?\s*:?$/i;
 
@@ -78,15 +82,15 @@ function parseAmount(text) {
 
 export function parseIngredient(line) {
   const trimmed = line.trim().replace(bulletPattern, '');
-  const qualifier = trimmed.match(/^(?:(?:about|approx\.?|approximately|scant|heaping|heaped|level)\s+)/i)?.[0] ?? '';
-  let amount = parseAmount(trimmed.slice(qualifier.length));
+  const qualifier = trimmed.match(qualifierPattern)?.[0] ?? '';
+  let amount = parseMeasure(trimmed.slice(qualifier.length));
   if (!amount || !amount.remainder || /^[.,;:)\d/⁄]/.test(amount.remainder)) return null;
   const amounts = [amount];
 
   while (amount.unit) {
     const join = amount.remainder.match(/^(?:\+|plus\b|and\b)\s*/i);
     if (!join) break;
-    const next = parseAmount(amount.remainder.slice(join[0].length));
+    const next = parseMeasure(amount.remainder.slice(join[0].length));
     if (!next?.unit || !next.remainder) break;
     next.join = join[0].trim();
     amounts.push(next);
@@ -96,6 +100,30 @@ export function parseIngredient(line) {
   return { qualifier, amounts, ingredient: amount.remainder };
 }
 
+function parseMeasure(text) {
+  const amount = parseAmount(text);
+  if (!amount?.unit) return amount;
+  const leading = amount.remainder.match(/^\/\s*(.+)$/);
+  if (leading) {
+    const alternative = parseAmount(leading[1]);
+    if (alternative?.unit && alternative.remainder) return { ...amount, alternative, remainder: alternative.remainder };
+  }
+  const trailing = amount.remainder.match(/^(.+?)\s*\/\s*(.+)$/);
+  if (trailing && !hasQuantityClause(trailing[1])) {
+    const alternative = parseAmount(trailing[2]);
+    if (alternative?.unit && !alternative.remainder) return { ...amount, alternative, remainder: trailing[1].trimEnd() };
+  }
+  return amount;
+}
+
+function hasQuantityClause(text) {
+  return quantityClause.test(text.replace(parentheticalPattern, ' '));
+}
+
+function headingText(line) {
+  return line.replace(/^#{1,6}\s+/, '').replace(/^\*\*(.*?)\*\*$/, '$1');
+}
+
 export function parseRecipe(text) {
   let servings = null;
   let title = '';
@@ -103,10 +131,13 @@ export function parseRecipe(text) {
   let hasContent = false;
   const rows = [];
 
-  for (const original of text.split(/\r?\n/)) {
-    const line = original.trim();
-    if (!line) continue;
-    const heading = line.replace(/^#{1,6}\s+/, '').replace(/^\*\*(.*?)\*\*$/, '$1');
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  for (const [index, line] of lines.entries()) {
+    if (inInstructions && line.startsWith('> ')) {
+      rows.push({ text: line.slice(2), ingredient: null, section: 'instructions' });
+      continue;
+    }
+    const heading = headingText(line);
     if (servingPattern.test(heading)) {
       servings ??= Number(heading.match(/\d+/)?.[0]) || null;
       continue;
@@ -119,10 +150,14 @@ export function parseRecipe(text) {
     if (instructionsHeading.test(heading)) inInstructions = true;
     const ingredient = inInstructions ? null : parseIngredient(line);
 
-    if (!ingredient && !hasContent && !inInstructions && !title &&
-        !line.endsWith(':') && !bulletPattern.test(line) && !/\d|\b(?:to taste|as needed)\b/i.test(line)) {
-      title = heading;
-      continue;
+    if (!ingredient && !hasContent && !inInstructions && !title) {
+      const next = headingText(lines[index + 1] ?? '');
+      const inferredTitle = (servingPattern.test(next) || ingredientsHeading.test(next)) &&
+        !line.endsWith(':') && !bulletPattern.test(line) && !/\d|\b(?:to taste|as needed)\b/i.test(line);
+      if (/^#\s+/.test(line) || inferredTitle) {
+        title = heading;
+        continue;
+      }
     }
     hasContent = true;
     rows.push({ text: line, ingredient, section: inInstructions ? 'instructions' : 'ingredients' });
@@ -180,18 +215,39 @@ function densityFor(ingredient) {
     if (!isEquivalent) qualifiers.push(qualifier);
     rest = rest.slice(leading[0].length).replace(/^of\s+/, '');
   }
-  const base = rest.replace(/\([^()]*\)/g, ' ')
-    .split(/[,;(]|\b(?:plus|for|or|divided|to\s+taste)\b/, 1)[0];
+  const base = rest.replace(parentheticalPattern, ' ').split(densityNoteSeparator, 1)[0];
   const name = [...qualifiers, base].join(' ').trim().replace(/\s+/g, ' ');
   return gramsPerCup.find(([pattern]) => pattern.test(name))?.[1];
 }
 
+function readEquivalent(content) {
+  const text = content.trim();
+  const qualifier = text.match(qualifierPattern)?.[0] ?? '';
+  const amount = parseAmount(text.slice(qualifier.length));
+  return amount?.unit && !amount.remainder ? { ...amount, qualifier } : null;
+}
+
 export function scaleIngredient(parsed, factor, mode = 'original') {
+  const target = mode === 'grams' ? 'g' : mode === 'ml' ? 'ml' : null;
+  const inTargetUnit = (amount) => target && amount?.unit === target && (!amount.endUnit || amount.endUnit.unit === target);
+  const converts = (amount) => target && (Object.hasOwn(mlPerUnit, amount.unit) || Object.hasOwn(mlPerUnit, amount.endUnit?.unit));
+  const primary = parsed.amounts[0];
+  const equivalents = new Map();
+  if (parsed.amounts.some((amount) => amount.unit)) {
+    for (const { 2: content, index } of parsed.ingredient.matchAll(parentheticalPattern)) {
+      if (hasQuantityClause(parsed.ingredient.slice(0, index))) break;
+      const equivalent = readEquivalent(content);
+      if (equivalent) equivalents.set(index, equivalent);
+    }
+  }
+  const parenthetical = target && parsed.amounts.length === 1 && primary.unit && !inTargetUnit(primary.alternative)
+    ? Array.from(equivalents.values()).find(inTargetUnit)
+    : null;
   const density = mode === 'grams' ? densityFor(parsed.ingredient) : null;
   let converted = false;
   let fallback = false;
-  const formatBound = (value, unit, unitText) => {
-    const metric = mode !== 'original' && Object.hasOwn(mlPerUnit, unit);
+  const formatBound = (value, unit, unitText, original) => {
+    const metric = !original && mode !== 'original' && Object.hasOwn(mlPerUnit, unit);
     const toGrams = metric && density != null;
     converted ||= metric;
     fallback ||= metric && mode === 'grams' && !toGrams;
@@ -201,12 +257,26 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
     return { number, label, unit: metric ? label : unit };
   };
   const withUnit = ({ number, label }) => label ? `${number} ${label}` : number;
-  const measure = parsed.amounts.map(({ first, last, unit, unitText, join, endUnit }) => {
-    const start = formatBound(first, unit, unitText);
-    const prefix = join ? ` ${join} ` : '';
-    if (last === null) return prefix + withUnit(start);
-    const end = formatBound(last, endUnit?.unit ?? unit, endUnit?.unitText ?? unitText);
-    return `${prefix}${start.unit === end.unit ? start.number : withUnit(start)}–${withUnit(end)}`;
+  const formatAmount = ({ first, last, unit, unitText, endUnit }, original = false) => {
+    const start = formatBound(first, unit, unitText, original);
+    if (last === null) return withUnit(start);
+    const end = formatBound(last, endUnit?.unit ?? unit, endUnit?.unitText ?? unitText, original);
+    return `${start.unit === end.unit ? start.number : withUnit(start)}–${withUnit(end)}`;
+  };
+  const measure = parsed.amounts.map((amount) => {
+    const prefix = amount.join ? ` ${amount.join} ` : '';
+    const supplied = inTargetUnit(amount.alternative) ? amount.alternative : amount === primary ? parenthetical : null;
+    if (supplied) return prefix + (parsed.qualifier ? '' : supplied.qualifier ?? '') + formatAmount(supplied, true);
+    const alternative = amount.alternative && !converts(amount) ? ' / ' + formatAmount(amount.alternative, true) : '';
+    return prefix + formatAmount(amount) + alternative;
   }).join('');
-  return { measure: `${parsed.qualifier}${measure}`, ingredient: parsed.ingredient, converted, fallback };
+  const hideEquivalents = parenthetical || parsed.amounts.some((amount) => converts(amount) || inTargetUnit(amount.alternative));
+  const ingredient = equivalents.size
+    ? parsed.ingredient.replace(parentheticalPattern, (original, space, _content, index) => {
+      const equivalent = equivalents.get(index);
+      if (!equivalent) return original;
+      return hideEquivalents ? '' : `${space}(${equivalent.qualifier}${formatAmount(equivalent, true)})`;
+    }).trim()
+    : parsed.ingredient;
+  return { measure: `${parsed.qualifier}${measure}`, ingredient, converted, fallback };
 }

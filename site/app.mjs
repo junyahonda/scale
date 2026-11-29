@@ -1,4 +1,5 @@
 import { parseRecipe, scaleIngredient } from './recipe.mjs';
+import { importRecipe, recipeUrl, sharedRecipeUrl } from './import.mjs';
 
 const sample = `Lemon pancakes
 Serves 4
@@ -22,6 +23,11 @@ const el = (id) => document.getElementById(id);
 const unitInputs = [...document.querySelectorAll('input[name="units"]')];
 const input = el('recipe-input');
 const form = el('recipe-form');
+const importForm = el('import-form');
+const linkInput = el('recipe-link');
+const proxyChoice = el('allow-proxy');
+const fetchButton = el('fetch-recipe');
+const importStatus = el('import-status');
 const originalInput = el('original');
 const maxServings = 99999;
 const storageKey = 'scale.recipe.v1';
@@ -54,8 +60,10 @@ const state = {
   target: servings(saved.target, 1),
   mode: unitInputs.some((radio) => radio.value === saved.mode) ? saved.mode : 'original',
   dark: typeof saved.dark === 'boolean' ? saved.dark : matchMedia('(prefers-color-scheme: dark)').matches,
+  allowProxy: saved.allowProxy === true,
 };
 let recipe = parseRecipe(state.source);
+let pendingImport = null;
 let wakeRequested = false;
 let pendingWake = false;
 let wake = null;
@@ -67,9 +75,60 @@ function renderTheme() {
 }
 
 function setEditing(editing) {
+  cancelImport();
   form.hidden = !editing;
+  importForm.hidden = true;
   el('edit').hidden = editing;
   el('saved-title').hidden = editing;
+}
+
+function showImportStatus(message = '') {
+  importStatus.hidden = !message;
+  importStatus.textContent = message;
+}
+
+function cancelImport() {
+  pendingImport?.abort();
+  pendingImport = null;
+  linkInput.readOnly = false;
+  fetchButton.disabled = false;
+  showImportStatus();
+}
+
+function showLinkForm(url = '') {
+  cancelImport();
+  form.hidden = true;
+  importForm.hidden = false;
+  el('edit').hidden = true;
+  el('saved-title').hidden = true;
+  linkInput.value = url;
+  proxyChoice.checked = state.allowProxy;
+  linkInput.focus();
+}
+
+async function loadRecipeLink(url) {
+  cancelImport();
+  const controller = new AbortController();
+  pendingImport = controller;
+  linkInput.readOnly = true;
+  fetchButton.disabled = true;
+  showImportStatus('Looking for the recipe…');
+  let source;
+  try {
+    source = await importRecipe(url, { allowProxy: state.allowProxy, signal: controller.signal });
+  } catch {
+    source = null;
+  }
+  if (pendingImport !== controller) return;
+
+  cancelImport();
+  if (source) {
+    useRecipe(source);
+    return;
+  }
+  showImportStatus(state.allowProxy
+    ? 'Could not import this recipe. Copy the ingredients and directions, then choose Paste text instead.'
+    : 'Could not import directly. Try allowing the public proxies, or choose Paste text instead.');
 }
 
 function measureRow(row, factor) {
@@ -195,7 +254,42 @@ async function keepAwake() {
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  useRecipe(input.value);
+  const url = recipeUrl(input.value);
+  if (url) {
+    showLinkForm(url);
+  } else {
+    useRecipe(input.value);
+  }
+});
+input.addEventListener('paste', (event) => {
+  const url = recipeUrl(event.clipboardData?.getData('text/plain') ?? '');
+  if (!url) return;
+  event.preventDefault();
+  showLinkForm(url);
+});
+el('show-import').addEventListener('click', () => showLinkForm());
+el('paste-instead').addEventListener('click', () => {
+  setEditing(true);
+  input.focus();
+});
+proxyChoice.addEventListener('change', () => {
+  state.allowProxy = proxyChoice.checked;
+  persist();
+  if (pendingImport) {
+    cancelImport();
+    showImportStatus('Import paused. Choose Import recipe to try again with this setting.');
+  }
+});
+importForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const url = recipeUrl(linkInput.value);
+  if (!url) {
+    showImportStatus('Enter a public recipe link beginning with https:// or http://.');
+    linkInput.focus();
+    return;
+  }
+  if (state.source && !confirm('Replace the recipe saved on this device with the recipe from this link?')) return;
+  void loadRecipeLink(url);
 });
 el('sample').addEventListener('click', () => useRecipe(sample));
 el('edit').addEventListener('click', () => {
@@ -240,3 +334,22 @@ input.value = state.source;
 setEditing(!state.source);
 renderTheme();
 render();
+
+const launch = new URL(location.href);
+const shared = new URLSearchParams(launch.hash.slice(1));
+if (shared.has('url') || shared.has('text')) {
+  const url = sharedRecipeUrl(shared);
+  launch.hash = '';
+  history.replaceState(null, '', launch);
+  if (url) {
+    showLinkForm(url);
+  } else {
+    setEditing(true);
+    showLinkForm();
+    showImportStatus('No public recipe link found in the share. Enter a link or choose Paste text instead.');
+  }
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}

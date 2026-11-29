@@ -19,6 +19,10 @@ jobs:
         with:
           node-version: 24
       - run: node --test
+      - name: Version the offline app shell
+        env:
+          SCALE_BUILD: ${{ github.sha }}
+        run: sed -i "s/__SCALE_BUILD__/$SCALE_BUILD/" site/sw.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
