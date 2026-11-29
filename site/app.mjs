@@ -332,10 +332,10 @@ renderTheme();
 render();
 
 const launch = new URL(location.href);
-if (launch.searchParams.has('url') || launch.searchParams.has('text')) {
-  const url = sharedRecipeUrl(launch.searchParams);
-  launch.searchParams.delete('url');
-  launch.searchParams.delete('text');
+const shared = new URLSearchParams(launch.hash.slice(1));
+if (shared.has('url') || shared.has('text')) {
+  const url = sharedRecipeUrl(shared);
+  launch.hash = '';
   history.replaceState(null, '', launch);
   if (url) {
     showLinkForm(url);

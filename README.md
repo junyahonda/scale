@@ -19,7 +19,8 @@ Do not import private or signed links. Saved recipes are not uploaded.
 
 On Android Chrome, install **Scale** from the browser menu to send a public recipe
 link to it from the Android share sheet. Shared links use the same proxy preference
-and fallback as links pasted into Scale.
+and fallback as links pasted into Scale. The installed service worker handles the
+share on the device rather than putting the link in a request to the site host.
 
 ## Development
 
