@@ -97,3 +97,23 @@ test('only sends links to proxies when allowed, in order, and without credential
     'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(url),
   ]);
 });
+
+test('imports and forwards cancellation on browsers without AbortSignal timeout helpers', async (t) => {
+  for (const name of ['any', 'timeout']) {
+    const original = Object.getOwnPropertyDescriptor(AbortSignal, name);
+    Object.defineProperty(AbortSignal, name, { configurable: true, value: undefined });
+    t.after(() => Object.defineProperty(AbortSignal, name, original));
+  }
+  const url = 'https://recipes.example/pie';
+  const controller = new AbortController();
+  const recipe = await importRecipe(url, { signal: controller.signal, fetchPage: async () => new Response(bbc) });
+  assert.equal(recipe, extractRecipe(bbc));
+  const pending = importRecipe(url, {
+    signal: controller.signal,
+    fetchPage: (_target, { signal }) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }),
+  });
+  controller.abort();
+  assert.equal(await pending, null);
+});

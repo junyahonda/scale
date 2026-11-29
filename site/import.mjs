@@ -115,10 +115,13 @@ export async function importRecipe(url, { allowProxy = false, signal, fetchPage 
   const targets = [url, ...(allowProxy ? proxies.map((proxy) => proxy + encodeURIComponent(url)) : [])];
   for (const target of targets) {
     if (signal?.aborted) return null;
-    const timeout = AbortSignal.timeout(5000);
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    const timer = setTimeout(abort, 5000);
     try {
       const response = await fetchPage(target, {
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        signal: controller.signal,
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
       });
@@ -127,6 +130,9 @@ export async function importRecipe(url, { allowProxy = false, signal, fetchPage 
       if (recipe) return recipe;
     } catch {
       if (signal?.aborted) return null;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
     }
   }
   return null;

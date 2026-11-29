@@ -113,7 +113,12 @@ async function loadRecipeLink(url) {
   linkInput.readOnly = true;
   fetchButton.disabled = true;
   showImportStatus('Looking for the recipe…');
-  const source = await importRecipe(url, { allowProxy: state.allowProxy, signal: controller.signal });
+  let source;
+  try {
+    source = await importRecipe(url, { allowProxy: state.allowProxy, signal: controller.signal });
+  } catch {
+    source = null;
+  }
   if (pendingImport !== controller) return;
 
   cancelImport();
