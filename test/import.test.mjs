@@ -39,6 +39,19 @@ test('imports an NYT-style graph and an HTML instruction string', () => {
   ]);
 });
 
+test('prefers the primary recipe identified by the page even across JSON-LD scripts', () => {
+  const script = (data) => '<script type="application/ld+json">' + JSON.stringify(data) + '</script>';
+  const first = { '@type': 'Recipe', '@id': '#first', name: 'Other recipe', recipeIngredient: ['1 carrot'] };
+  const primary = { '@type': 'Recipe', '@id': '#primary', name: 'Main recipe', recipeIngredient: ['2 eggs'] };
+  const page = { '@type': 'WebPage', '@id': '#page' };
+  const recipes = script({ '@graph': [first, primary] });
+  const title = (html) => parseRecipe(extractRecipe(html)).title;
+  assert.equal(title(recipes + script({ ...page, mainEntity: { '@id': '#primary' } })), 'Main recipe');
+  assert.equal(title(recipes + script({ ...page, mainEntity: { ...primary, '@id': undefined } })), 'Main recipe');
+  assert.equal(title(script({ '@graph': [first, { ...primary, mainEntityOfPage: { '@id': '#page' } }, page] })), 'Main recipe');
+  assert.equal(title(recipes + script(page)), 'Other recipe');
+});
+
 test('imports BBC-style instruction sections without turning steps into ingredients', () => {
   const recipe = parseRecipe(extractRecipe(bbc));
   assert.equal(recipe.servings, 4);

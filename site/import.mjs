@@ -25,14 +25,19 @@ function isType(node, name) {
     type.replace(/^(?:https?:\/\/schema\.org\/|schema:)/i, '') === name);
 }
 
-function* recipes(node) {
+function* graphNodes(node) {
   if (Array.isArray(node)) {
-    for (const item of node) yield* recipes(item);
+    for (const item of node) yield* graphNodes(item);
   } else if (node && typeof node === 'object') {
-    if (isType(node, 'Recipe')) yield node;
-    yield* recipes(node['@graph']);
-    yield* recipes(node.mainEntity);
+    yield node;
+    yield* graphNodes(node['@graph']);
+    yield* graphNodes(node.mainEntity);
   }
+}
+
+function identifiers(node) {
+  if (typeof node === 'string') return [node];
+  return [node?.['@id'], node?.url].filter((value) => typeof value === 'string');
 }
 
 function ingredientLines(value) {
@@ -62,6 +67,7 @@ function instructionLines(value) {
 }
 
 export function extractRecipe(html) {
+  const nodes = [];
   for (const [, attributes, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
     if (!/\stype\s*=\s*(?:"application\/ld\+json"|'application\/ld\+json'|application\/ld\+json(?=\s|$))/i.test(attributes)) continue;
     let data;
@@ -70,22 +76,29 @@ export function extractRecipe(html) {
     } catch {
       continue;
     }
-    for (const node of recipes(data)) {
-      const ingredients = ingredientLines(node.recipeIngredient);
-      if (!ingredients.length) continue;
-      const name = text(node.name).replace(/\s+/g, ' ');
-      const servings = servingCount(node.recipeYield);
-      const instructions = instructionLines(node.recipeInstructions);
-      return [
-        name ? '# ' + name : '',
-        servings ? `Serves ${servings}` : '',
-        'Ingredients',
-        ...ingredients.map((line) => '- ' + line),
-        ...(instructions.length ? ['\nDirections', ...instructions.map((line) => '> ' + line)] : []),
-      ].filter(Boolean).join('\n');
-    }
+    nodes.push(...graphNodes(data));
   }
-  return null;
+  const candidates = nodes.filter((node) => isType(node, 'Recipe'))
+    .map((node) => ({ node, ingredients: ingredientLines(node.recipeIngredient) }))
+    .filter(({ ingredients }) => ingredients.length);
+  const references = new Set(nodes.filter((node) => !isType(node, 'Recipe'))
+    .flatMap((node) => [node.mainEntity].flat()).filter(Boolean));
+  const ids = new Set([...references].flatMap(identifiers));
+  const preferred = candidates.find(({ node }) => references.has(node) || identifiers(node).some((id) => ids.has(id)))
+    ?? candidates.find(({ node }) => [node.mainEntityOfPage].flat().some(Boolean))
+    ?? candidates[0];
+  if (!preferred) return null;
+  const { node, ingredients } = preferred;
+  const name = text(node.name).replace(/\s+/g, ' ');
+  const servings = servingCount(node.recipeYield);
+  const instructions = instructionLines(node.recipeInstructions);
+  return [
+    name ? '# ' + name : '',
+    servings ? `Serves ${servings}` : '',
+    'Ingredients',
+    ...ingredients.map((line) => '- ' + line),
+    ...(instructions.length ? ['\nDirections', ...instructions.map((line) => '> ' + line)] : []),
+  ].filter(Boolean).join('\n');
 }
 
 export function recipeUrl(input) {
