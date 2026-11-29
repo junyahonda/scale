@@ -121,6 +121,20 @@ test('only sends links to proxies when allowed, in order, and without credential
   ]);
 });
 
+test('extracts only recipe data from a response that advertises scripts and images', async () => {
+  const url = 'https://recipes.example/pie';
+  const calls = [];
+  const fetchPage = async (target) => {
+    calls.push(target);
+    return new Response(
+      '<script src="https://ads.example/script.js"></script><img src="https://ads.example/pixel.png">' + bbc,
+      { headers: { Link: '<https://ads.example/script.js>; rel=preload; as=script' } },
+    );
+  };
+  assert.equal(await importRecipe(url, { fetchPage }), extractRecipe(bbc));
+  assert.deepEqual(calls, [url]);
+});
+
 test('imports and forwards cancellation on browsers without AbortSignal timeout helpers', async (t) => {
   for (const name of ['any', 'timeout']) {
     const original = Object.getOwnPropertyDescriptor(AbortSignal, name);

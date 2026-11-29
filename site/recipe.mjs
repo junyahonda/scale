@@ -193,16 +193,22 @@ function formatUnit(label, singular) {
   return singular ? stem : `${stem}${label === label.toUpperCase() ? 'S' : 's'}`;
 }
 
-function formatNumber(value, metric) {
-  if (!metric) {
-    const whole = Math.floor(value);
-    if (Math.abs(value - Math.round(value)) < 1e-9) return String(Math.round(value));
-    const fraction = fractions.find(([part]) => Math.abs(value - whole - part) < 1e-9);
-    if (fraction) return `${whole || ''}${whole ? ' ' : ''}${fraction[1]}`;
-    return decimal.format(value);
+function roundMeasure(value, unit, scaled, converted) {
+  if (!value || (!scaled && !converted)) return value;
+  if (unit === 'g' || unit === 'ml') {
+    if (value < 10) return Math.round(value * 10) / 10 || value;
+    const step = scaled && unit === 'g' && value > 100 ? 5 : 1;
+    return Math.round(value / step) * step;
   }
-  const rounded = value >= 10 ? Math.round(value) : value >= 1 ? Math.round(value * 10) / 10 : value;
-  return decimal.format(rounded);
+  return unit === null && value >= 0.5 ? Math.round(value * 2) / 2 : value;
+}
+
+function formatNumber(value) {
+  const whole = Math.floor(value);
+  if (Math.abs(value - Math.round(value)) < 1e-9) return String(Math.round(value));
+  const fraction = fractions.find(([part]) => Math.abs(value - whole - part) < 1e-9);
+  if (fraction) return `${whole || ''}${whole ? ' ' : ''}${fraction[1]}`;
+  return decimal.format(value);
 }
 
 function densityFor(ingredient) {
@@ -246,22 +252,34 @@ export function scaleIngredient(parsed, factor, mode = 'original') {
   const density = mode === 'grams' ? densityFor(parsed.ingredient) : null;
   let converted = false;
   let fallback = false;
-  const formatBound = (value, unit, unitText, original) => {
+  const convertBound = (value, unit, unitText, original) => {
     const metric = !original && mode !== 'original' && Object.hasOwn(mlPerUnit, unit);
     const toGrams = metric && density != null;
     converted ||= metric;
     fallback ||= metric && mode === 'grams' && !toGrams;
     const multiplier = metric ? mlPerUnit[unit] * (toGrams ? density / mlPerUnit.cup : 1) : 1;
-    const number = formatNumber(value * factor * multiplier, metric);
-    const label = metric ? (toGrams ? 'g' : 'ml') : formatUnit(unitText, value * factor <= 1);
-    return { number, label, unit: metric ? label : unit };
+    return { value: value * multiplier, unit: metric ? (toGrams ? 'g' : 'ml') : unit, unitText, metric };
+  };
+  const formatBound = ({ value, unit, unitText, metric }, roundMetric = metric) => {
+    const originalBound = roundMeasure(value, unit, false, roundMetric);
+    let rounded = roundMeasure(value * factor, unit, factor !== 1, roundMetric);
+    if (factor < 1) rounded = Math.min(rounded, originalBound);
+    if (factor > 1) rounded = Math.max(rounded, originalBound);
+    const label = metric ? unit : formatUnit(unitText, rounded <= 1);
+    return { number: formatNumber(rounded), label, unit, rounded };
   };
   const withUnit = ({ number, label }) => label ? `${number} ${label}` : number;
   const formatAmount = ({ first, last, unit, unitText, endUnit }, original = false) => {
-    const start = formatBound(first, unit, unitText, original);
-    if (last === null) return withUnit(start);
-    const end = formatBound(last, endUnit?.unit ?? unit, endUnit?.unitText ?? unitText, original);
-    return `${start.unit === end.unit ? start.number : withUnit(start)}–${withUnit(end)}`;
+    const firstBound = convertBound(first, unit, unitText, original);
+    if (last === null) return withUnit(formatBound(firstBound));
+    const lastBound = convertBound(last, endUnit?.unit ?? unit, endUnit?.unitText ?? unitText, original);
+    const roundMetric = firstBound.metric || lastBound.metric;
+    let start = formatBound(firstBound, roundMetric);
+    let end = formatBound(lastBound, roundMetric);
+    if (start.unit !== end.unit) return `${withUnit(start)}–${withUnit(end)}`;
+    if (start.number === end.number) return withUnit(start);
+    if (start.rounded > end.rounded) [start, end] = [end, start];
+    return `${start.number}–${withUnit(end)}`;
   };
   const measure = parsed.amounts.map((amount) => {
     const prefix = amount.join ? ` ${amount.join} ` : '';

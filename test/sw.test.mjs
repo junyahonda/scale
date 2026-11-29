@@ -42,7 +42,7 @@ test('precaches the shell, opens it offline and keeps the share POST on-device',
     await lifecycle;
   }
   assert.deepEqual(deleted, ['scale-shell-old']);
-  const shell = ['/', '/index.html', '/app.mjs', '/recipe.mjs', '/import.mjs', '/style.css',
+  const shell = ['/', '/index.html', '/app.mjs', '/recipe.mjs', '/import.mjs', '/import-worker.mjs', '/style.css',
     '/scale.svg', '/manifest.webmanifest', '/scale-192.png', '/scale-512.png'];
   assert.deepEqual([...cache.keys()].map((url) => new URL(url).pathname), shell);
 

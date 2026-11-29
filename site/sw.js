@@ -1,7 +1,7 @@
 const root = new URL('./', self.location.href);
 const share = new URL('share', root);
 const cacheName = 'scale-shell-__SCALE_BUILD__';
-const shell = ['./', 'index.html', 'app.mjs', 'recipe.mjs', 'import.mjs', 'style.css', 'scale.svg',
+const shell = ['./', 'index.html', 'app.mjs', 'recipe.mjs', 'import.mjs', 'import-worker.mjs', 'style.css', 'scale.svg',
   'manifest.webmanifest', 'scale-192.png', 'scale-512.png'].map((file) => new URL(file, root).href);
 
 self.addEventListener('install', (event) => {

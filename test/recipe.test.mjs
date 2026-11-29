@@ -8,7 +8,8 @@ function scale(line, factor, mode) {
 
 test('scales comma-grouped amounts without dropping decimal-comma support', () => {
   assert.equal(scale('1,200 g potatoes', 2).measure, '2400 g');
-  assert.equal(scale('1,200.5 g potatoes', 2).measure, '2401 g');
+  assert.equal(parseIngredient('1,200.5 g potatoes').amounts[0].first, 1200.5);
+  assert.equal(scale('1,200.5 g potatoes', 2).measure, '2400 g');
   assert.equal(scale('1,000,000 ml water', 0.5).measure, '500000 ml');
   assert.equal(scale('0,500 kg potatoes', 2).measure, '1 kg');
 });
@@ -158,6 +159,30 @@ test('scales mixed fractions, fraction glyphs, and bare counts', () => {
   assert.equal(scale('2 eggs', 1.5).measure, '3');
 });
 
+test('rounds scaled counts and metric amounts to practical cooking increments', () => {
+  assert.equal(scale('2 large eggs', 13 / 12).measure, '2');
+  assert.equal(scale('2 large eggs', 1.25).measure, '2 ½');
+  assert.equal(scale('⅓ lemon', 1).measure, '⅓');
+  assert.equal(scale('100 g flour', 13 / 12, 'grams').measure, '110 g');
+  assert.equal(scale('½ cup flour (100 g)', 13 / 12, 'grams').measure, '110 g');
+  assert.equal(scale('1 cup flour', 0.9, 'grams').measure, '110 g');
+  assert.equal(scale('80 g oats', 13 / 12).measure, '87 g');
+  assert.equal(scale('100 ml milk', 13 / 12).measure, '108 ml');
+  assert.equal(scale('1 cup flour', 0.75).measure, '¾ cup');
+});
+
+test('preserves small fractions and rounds without reversing the scale direction', () => {
+  assert.equal(scale('¼ onion', 0.5).measure, '⅛');
+  assert.equal(scale('1 onion', 1 / 3).measure, '⅓');
+  assert.equal(scale('¾ onion', 0.9).measure, '½');
+  assert.equal(scale('0.8 onion', 0.99).measure, '0.8');
+  assert.equal(scale('0.4 g salt', 0.5).measure, '0.2 g');
+  assert.equal(scale('0.6 ml extract', 0.5).measure, '0.3 ml');
+  assert.equal(scale('0.03 g salt', 0.5).measure, '0.015 g');
+  assert.equal(scale('0 g salt', 2).measure, '0 g');
+  assert.equal(scale('0 eggs', 2).measure, '0');
+});
+
 test('scales both range endpoints, decimals, compact metric units and combined measures', () => {
   assert.equal(scale('1–1½ tsp vanilla', 2).measure, '2–3 tsp');
   assert.equal(scale('2 to 4 cloves garlic', 0.5).measure, '1–2');
@@ -165,6 +190,13 @@ test('scales both range endpoints, decimals, compact metric units and combined m
   assert.equal(scale('120ml milk', 0.5).measure, '60 ml');
   assert.equal(scale('1 cup + 2 tbsp flour', 2).measure, '2 cups + 4 tbsp');
   assert.equal(scale('1 fl oz vinegar', 2).measure, '2 fl oz');
+});
+
+test('formats comparable range endpoints with the same rounding and collapses equal results', () => {
+  assert.equal(scale('7.2 ml–1½ tsp vanilla', 1, 'ml').measure, '7.2–7.4 ml');
+  assert.equal(scale('1½ tsp–7.2 ml vanilla', 1, 'ml').measure, '7.2–7.4 ml');
+  assert.equal(scale('7.21 ml–1.47 tsp vanilla', 1, 'ml').measure, '7.2 ml');
+  assert.equal(scale('2–2.1 onions', 1.25).measure, '2 ½');
 });
 
 test('converts volume and known densities, flags unknown densities, leaves existing mass alone', () => {
