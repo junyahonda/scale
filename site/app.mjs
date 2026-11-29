@@ -252,7 +252,6 @@ form.addEventListener('submit', (event) => {
   const url = recipeUrl(input.value);
   if (url) {
     showLinkForm(url);
-    void loadRecipeLink(url);
   } else {
     useRecipe(input.value);
   }
@@ -262,7 +261,6 @@ input.addEventListener('paste', (event) => {
   if (!url) return;
   event.preventDefault();
   showLinkForm(url);
-  void loadRecipeLink(url);
 });
 el('show-import').addEventListener('click', () => showLinkForm());
 el('paste-instead').addEventListener('click', () => {
@@ -285,6 +283,7 @@ importForm.addEventListener('submit', (event) => {
     linkInput.focus();
     return;
   }
+  if (state.source && !confirm('Replace the recipe saved on this device with the recipe from this link?')) return;
   void loadRecipeLink(url);
 });
 el('sample').addEventListener('click', () => useRecipe(sample));
@@ -339,7 +338,6 @@ if (shared.has('url') || shared.has('text')) {
   history.replaceState(null, '', launch);
   if (url) {
     showLinkForm(url);
-    void loadRecipeLink(url);
   } else {
     setEditing(true);
     showLinkForm();
